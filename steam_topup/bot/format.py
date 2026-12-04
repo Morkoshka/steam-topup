@@ -6,7 +6,7 @@ from html import escape
 from steam_topup import pricing
 from steam_topup.i18n import Translator
 from steam_topup.models import Mode, Sale
-from steam_topup.planner import Result, Selection
+from steam_topup.planner import Pick, Result, Selection
 
 LIMIT = 4096  # Telegram's limit for one message
 
@@ -119,7 +119,7 @@ def plan_text(tr: Translator, result: Result) -> str:
         amounts = {Sale.LISTING: listing, Sale.INSTANT: money(p.revenue, wallet)}
         lines += [
             "",
-            f'{n}. {p.qty} × <a href="{escape(offer.url)}">{escape(c.name)}</a>',
+            f'{n}. {p.qty} × <a href="{escape(offer.url)}">{escape(c.name)}</a>{_item_profit(result, p)}',
             tr(
                 "plan.item_price",
                 market=escape(label(tr, "markets", offer.market)),
@@ -138,6 +138,12 @@ def plan_text(tr: Translator, result: Result) -> str:
         lines += [f"⚠️ {escape(w)}" for w in result.warnings]
     lines += ["", f"<i>{escape(stats_line(tr, result))}</i>"]
     return "\n".join(lines)
+
+
+def _item_profit(result: Result, pick: Pick) -> str:
+    """ " (+12.0%)": what the item brings on Steam, sold the request's way, against what it costs."""
+    spent = pick.cost * result.pay_to_wallet
+    return f" ({percent(pick.income(result.request.sale) / spent - 1)})" if spent > 0 else ""
 
 
 def _cost(cost: int, currency: str, to_usd: float | None) -> str:
