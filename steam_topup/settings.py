@@ -1,0 +1,137 @@
+"""Values changed in the bot (/start, /settings), stored in the settings table on top of config.toml.
+
+Keys mirror the config: "general.language", "features.history", "markets.avan.enabled". Besides them the table holds
+values the config has no place for, such as the owner's Steam profile ("steam.id64"). `effective()` gives the config
+with the stored values applied; a stored value that no longer fits (a market removed from config.toml) is skipped.
+"""
+
+import json
+import logging
+import sqlite3
+from dataclasses import fields, replace
+from datetime import UTC, datetime
+from typing import Any
+
+from steam_topup.config import LANGUAGES, Config, Features
+from steam_topup.markets import ADAPTERS
+from steam_topup.steam.market import CURRENCY_CODES
+
+log = logging.getLogger(__name__)
+
+STEAM_ID = "steam.id64"  # the owner's SteamID64, for the public inventory
+SETUP_DONE = "bot.setup_done"  # the /start wizard was finished once
+
+GENERAL_KEYS = ("language", "wallet_currency", "pay_currency", "default_profile")
+FEATURES = tuple(f.name for f in fields(Features))
+
+
+class SettingsError(ValueError):
+    pass
+
+
+def get(conn: sqlite3.Connection, key: str, default: Any = None) -> Any:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return json.loads(row["value"]) if row else default
+
+
+def stored(conn: sqlite3.Connection) -> dict[str, Any]:
+    return {row["key"]: json.loads(row["value"]) for row in conn.execute("SELECT key, value FROM settings")}
+
+
+def put(conn: sqlite3.Connection, key: str, value: Any, config: Config | None = None) -> None:
+    """Store one value. With `config`, a config key is checked first and SettingsError raised when it does not fit."""
+    if config is not None:
+        check(config, key, value)
+    with conn:
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)"
+            " ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+            (key, json.dumps(value, ensure_ascii=False), datetime.now(UTC).isoformat(timespec="seconds")),
+        )
+
+
+def delete(conn: sqlite3.Connection, key: str) -> None:
+    with conn:
+        conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+
+
+def is_pay_currency(code: str) -> bool:
+    return len(code) == 3 and code.isascii() and code.isalpha() and code.isupper()
+
+
+def check(config: Config, key: str, value: Any) -> None:
+    """Raise SettingsError when `value` cannot go under `key`. Keys outside the config are not checked."""
+    section, _, rest = key.partition(".")
+    if section == "general":
+        if rest not in GENERAL_KEYS or not isinstance(value, str):
+            raise SettingsError(f"unknown setting {key!r}")
+        if rest == "language" and value not in LANGUAGES:
+            raise SettingsError(f"language: one of {', '.join(LANGUAGES)}")
+        if rest == "wallet_currency" and value not in CURRENCY_CODES:
+            raise SettingsError(f"Steam has no wallet currency {value!r}")
+        if rest == "pay_currency" and not is_pay_currency(value):
+            raise SettingsError(f"not a currency code: {value!r}")
+        if rest == "default_profile" and value not in config.profiles:
+            raise SettingsError(f"no profile {value!r}")
+    elif section == "features":
+        if rest not in FEATURES or not isinstance(value, bool):
+            raise SettingsError(f"unknown setting {key!r}")
+    elif section == "markets":
+        market, _, field = rest.partition(".")
+        if field != "enabled" or market not in config.markets or market not in ADAPTERS or not isinstance(value, bool):
+            raise SettingsError(f"unknown setting {key!r}")
+
+
+def effective(config: Config, conn: sqlite3.Connection) -> Config:
+    """The config with the values stored in the bot applied."""
+    general: dict[str, Any] = {}
+    features: dict[str, Any] = {}
+    markets = dict(config.markets)
+    for key, value in stored(conn).items():
+        section = key.partition(".")[0]
+        if section not in ("general", "features", "markets"):
+            continue
+        try:
+            check(config, key, value)
+        except SettingsError as e:
+            log.warning("stored setting skipped: %s", e)
+            continue
+        name = key.split(".")[1]
+        if section == "general":
+            general[name] = value
+        elif section == "features":
+            features[name] = value
+        else:
+            markets[name] = replace(markets[name], enabled=value)
+    return replace(
+        config,
+        general=replace(config.general, **general),
+        features=replace(config.features, **features),
+        markets=markets,
+    )
+
+
+def enabled_markets(config: Config) -> list[str]:
+    return [m for m, mc in config.markets.items() if mc.enabled and m in ADAPTERS]
+
+
+def available_markets(config: Config) -> list[str]:
+    """Markets the config knows and the code has an adapter for: the ones /settings can switch."""
+    return [m for m in config.markets if m in ADAPTERS]
+
+
+def toggle_market(config: Config, conn: sqlite3.Connection, market: str) -> bool:
+    """Switch a market on or off. False, and nothing stored, when it is the last one on: a plan needs a market."""
+    current = effective(config, conn)
+    on = not current.markets[market].enabled
+    if not on and enabled_markets(current) == [market]:
+        return False
+    put(conn, f"markets.{market}.enabled", on, config)
+    return True
+
+
+def toggle_feature(config: Config, conn: sqlite3.Connection, feature: str) -> bool:
+    """Switch a feature; returns its new state."""
+    on = not getattr(effective(config, conn).features, feature)
+    put(conn, f"features.{feature}", on, config)
+    return on

@@ -1,0 +1,106 @@
+# Bot texts. Telegram HTML markup: <b>, <i>, <a>, <code>. The bot fills in {name}.
+
+[language]
+name = "English"
+
+[commands]
+start = "Setup"
+topup = "New top-up"
+settings = "Settings"
+help = "Help"
+cancel = "Cancel the current step"
+
+[profiles]
+cautious = "cautious"
+balanced = "balanced"
+aggressive = "aggressive"
+
+[markets]
+lisskins = "Lis-skins"
+avan = "AvanMarket"
+
+[features]
+sell_advice = "Selling advice"
+deal_alerts = "Deal alerts"
+history = "History and statistics"
+charts = "Charts"
+
+[time]
+under_hour = "under an hour"
+hours = "~{n} h"
+days = "~{n} days"
+
+[common]
+back = "« Back"
+
+[plan]
+none = "No set found: no checked item brings more on Steam than it costs. Try another profile, or later, once more order books are collected."
+checked = "Checked on Steam: {checked}, fit: {fit}"
+title_receive = "Receive {amount} · {profile} profile"
+title_spend = "Spend {amount} · {profile} profile"
+pay = "Pay: {amount}"
+calibrated = "calibrated rate"
+no_method = "exchange rate, no payment method set"
+instant = "Instant sale: {amount} ({profit})"
+listing = "Listings: {amount}"
+short = "⚠️ Short of the goal with margin by {amount}"
+sellable = "Sellable from {at}"
+items = "Items"
+item = "{market}, {price} each · instant {instant} · listing {listing} · sales per day: {sales}"
+others = "Other options"
+mixed = "mixed"
+only = "{market} only"
+option = "{name}: pay {pay}, instant {instant} ({profit})"
+option_short = "short by {amount}"
+
+[topup]
+ask_mode = "What do you need?"
+mode_receive = "Receive on Steam"
+mode_spend = "Spend an amount"
+ask_receive = "How much to receive on the Steam wallet? For example: <code>220</code> or <code>220 USD</code>. Without a currency: {currency}."
+ask_spend = "How much to spend? For example: <code>15000</code> or <code>15 000 RUB</code>. Without a currency: {currency}."
+bad_amount = "Not an amount. Examples: <code>220</code>, <code>220 USD</code> or <code>spend 15000 RUB</code>."
+bad_currency = "{currency} does not fit. An amount on the wallet needs a Steam currency: USD, EUR, RUB, KZT…"
+working = "Picking a set, {profile} profile. This takes from a minute to a few minutes."
+busy = "Already working on another set. Wait for it: requests to Steam are shared."
+failed = "Failed: {error}"
+crashed = "The selection failed, details are in the service log."
+bought_button = "✅ Bought"
+redo_button = "🔄 Recalculate"
+profile_button = "👤 Another profile"
+gone = "This top-up no longer exists."
+already_bought = "Already marked."
+bought = "Marked as bought. Trade Protection ends around {at}, then the items can be sold."
+
+[start]
+welcome = "Hi! I pick CS2 skins to top up a Steam wallet and work out how much will arrive.\n\nA few settings first. Language:"
+skip = "Skip"
+ask_steam = "A link to your Steam profile. It is used to find bought items in the public inventory; no password needed.\n\nFor example: <code>https://steamcommunity.com/id/name</code> or <code>https://steamcommunity.com/profiles/7656119…</code>"
+bad_steam = "Profile not found: {error}. Send the link again."
+steam_ok = "Profile: {url}"
+ask_wallet = "Currency of your Steam wallet? You can also send a code, e.g. <code>CNY</code>."
+ask_pay = "Which currency do you pay the markets in?"
+ask_profile = "Default selection profile:\n\n<b>cautious</b>: very liquid items only and the largest margin over the target;\n<b>balanced</b>: in between;\n<b>aggressive</b>: more profit, more risk, a smaller margin."
+ask_markets = "Markets to pick from:"
+done_button = "Done"
+bad_currency = "Unknown currency {currency}. Send a three-letter code like <code>USD</code>."
+done = "All set.\n\nWallet: {wallet}, payment: {pay}, profile: {profile}.\nMarkets: {markets}.\n\nSelling on the Steam Community Market needs Steam Guard Mobile Authenticator for at least 7 days and an account without restrictions.\n\nNew top-up: /topup, change settings: /settings."
+
+[settings]
+text = "<b>Settings</b>\n\nLanguage: {language}\nSteam wallet: {wallet}\nPayment: {pay}\nProfile: {profile}\nSteam profile: {steam}\n\nFeatures and markets are switched with the buttons."
+steam_none = "not set"
+last_market = "At least one market has to stay on."
+language_button = "Language"
+profile_button = "Selection profile"
+wallet_button = "Wallet currency"
+pay_button = "Payment currency"
+steam_button = "Steam profile"
+steam_forget = "Forget the profile"
+ask_language = "Bot language:"
+
+[help]
+text = "<b>How it works</b>\n\n1. /topup: say how much to receive on Steam (<code>/topup 220 USD</code>) or how much you are ready to spend (<code>/topup spend 15000 RUB</code>).\n2. I pick a set of skins on markets that sell from their own bots and show what to pay, what arrives with an instant sale and with listings, and the profit.\n3. Buy the items by the links and press \"Bought\".\n4. After 7 days of Trade Protection the items can be sold on the Steam Community Market.\n\n/settings: language, currencies, profile, markets, features.\n/start: run the setup again.\n/cancel: cancel the current step."
+cancelled = "Cancelled."
+nothing_to_cancel = "Nothing to cancel."
+unknown = "Not understood. New top-up: /topup, help: /help."
+stale_button = "This button no longer works."

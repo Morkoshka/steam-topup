@@ -25,14 +25,12 @@ def test_module_entry_point():
     assert "quote" in result.stdout
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [["run"]],
-)
-def test_stubs_say_not_ready(tmp_path, capsys, argv):
-    code = main(["--config", str(tmp_path / "none.toml"), "--env", str(tmp_path / "none.env"), *argv])
-    assert code == 3
-    assert "not implemented yet" in capsys.readouterr().err
+def test_run_needs_the_bot_secrets(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("BOT_TOKEN", raising=False)
+    monkeypatch.delenv("OWNER_ID", raising=False)
+    code = main(["--config", str(tmp_path / "none.toml"), "--env", str(tmp_path / "none.env"), "run"])
+    assert code == 2
+    assert "BOT_TOKEN and OWNER_ID must be set in .env" in capsys.readouterr().err
 
 
 def test_bad_config_exits_2(tmp_path, capsys):

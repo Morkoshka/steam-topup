@@ -73,7 +73,7 @@ async def _collect(args: argparse.Namespace, config: Config, conn) -> int:
         scheduler = Scheduler(tasks)
         if args.once:
             return 0 if await scheduler.run_once() else 1
-        _stop_on_sigterm()
+        stop_on_sigterm()
         logging.getLogger(__name__).info("collecting: %s", ", ".join(t.name for t in tasks))
         try:
             await scheduler.run_forever()
@@ -82,7 +82,7 @@ async def _collect(args: argparse.Namespace, config: Config, conn) -> int:
         return 0
 
 
-def _stop_on_sigterm() -> None:
+def stop_on_sigterm() -> None:
     """systemd stops the service with SIGTERM: cancel the tasks, so open requests and the db close properly."""
     task = asyncio.current_task()
     if task is None:

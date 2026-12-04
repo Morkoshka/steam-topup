@@ -1,5 +1,5 @@
 [Unit]
-Description=steam-topup: market offers and Steam order books (later also the Telegram bot)
+Description=steam-topup: the Telegram bot, market offers and Steam order books
 Wants=network-online.target
 After=network-online.target
 # Never give up restarting: collection has to be back by itself after any failure
@@ -8,8 +8,8 @@ StartLimitIntervalSec=0
 [Service]
 User=steam-topup
 WorkingDirectory=/opt/steam-topup
-# Until the bot exists this runs `collect`; with the bot it becomes `run` (bot and scheduler in one process)
-ExecStart=/opt/steam-topup/.venv/bin/python -m steam_topup collect
+# The bot and the scheduler in one process; `collect` instead runs the collection alone, without the bot
+ExecStart=/opt/steam-topup/.venv/bin/python -m steam_topup run
 Restart=always
 RestartSec=10
 NoNewPrivileges=true

@@ -2,10 +2,10 @@
 
 English | [Русский](README.ru.md)
 
-How to run steam-topup around the clock on a Linux server with systemd. For now the service runs `collect`: it keeps
-market offers, exchange rates and the Steam order books of candidates fresh in the database, so `plan` ranks items by
-real prices and answers faster. When the Telegram bot is ready, the same service runs `run` (bot and scheduler in one
-process).
+How to run steam-topup around the clock on a Linux server with systemd. The service runs `run`: the Telegram bot and
+the scheduler in one process. The scheduler keeps market offers, exchange rates and the Steam order books of candidates
+fresh in the database (the same tasks as `collect`), so the bot ranks items by real prices and answers faster. The bot
+and the collection share one queue to Steam, the owner's requests go first.
 
 The units in this folder expect this layout:
 
@@ -63,7 +63,9 @@ address.
    ```
 
 4. The settings. `.env` holds secrets and stays readable only by the service; `config.toml` is optional, keys you
-   leave out keep their defaults:
+   leave out keep their defaults. The bot needs `BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)) and
+   `OWNER_ID`, your numeric Telegram id (shown by [@userinfobot](https://t.me/userinfobot), for example) in `.env`.
+   The bot silently skips messages from anyone else.
 
    ```bash
    sudo -H -u steam-topup cp .env.example .env
@@ -92,9 +94,12 @@ address.
 `ProtectSystem=full`, `ProtectHome` and `PrivateTmp`. It stops on SIGTERM between requests; a market download in
 progress is dropped and repeated after the restart.
 
-## What collect does
+Then in Telegram: `/start` to the bot runs the setup (language, Steam profile, currencies, selection profile, markets),
+then `/topup 220 USD`. The bot alone, without the collection (at home while the server collects): `run --no-collect`.
 
-Every task runs on its own interval from `config.toml`. After a restart a task waits for the rest of its interval
+## Periodic tasks
+
+Both `run` and `collect` (collection only, no bot) run them. Every task runs on its own interval from `config.toml`. After a restart a task waits for the rest of its interval
 when its data in the database is fresh, so a restart does not download Lis-skins again. A failed task is repeated
 after 15 minutes, then 30, 60, ..., but never later than its interval.
 
@@ -146,7 +151,9 @@ git archive --format=tar HEAD | ssh root@<server> "tar -x -C /opt/steam-topup &&
 
 - If `requirements.txt` changed, install it before the restart:
   `cd /opt/steam-topup && sudo -H -u steam-topup .venv/bin/pip install -r requirements.txt`.
-- If a unit in `deploy/` changed, copy it to `/etc/systemd/system/` and run `systemctl daemon-reload`.
+- If a unit in `deploy/` changed, copy it to `/etc/systemd/system/` and run `systemctl daemon-reload`. This is how
+  the service switches from `collect` to `run` with the bot version; add `BOT_TOKEN` and `OWNER_ID` to `.env` first,
+  or the service keeps failing with `config error`.
 - `tar -x` adds and replaces files but never removes them: delete a file that left the repository by hand.
 - The database migrates itself on the next start.
 
