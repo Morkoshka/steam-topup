@@ -72,3 +72,13 @@ def test_toggle_feature(conn):
     assert settings.toggle_feature(config, conn, "history") is False
     assert settings.effective(config, conn).features.history is False
     assert settings.toggle_feature(config, conn, "history") is True
+
+
+def test_toggle_sale(conn):
+    config = Config()
+    assert config.general.sale == "listing"
+    assert settings.toggle_sale(config, conn) == "instant"
+    assert settings.effective(config, conn).general.sale == "instant"
+    assert settings.toggle_sale(config, conn) == "listing"
+    with pytest.raises(settings.SettingsError):
+        settings.put(conn, "general.sale", "auction", config)

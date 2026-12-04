@@ -164,6 +164,10 @@ def test_topup_sends_a_plan_and_bought_marks_it(stored):  # noqa: F811
             text = c.session.texts()[-1]
             assert "<b>Получить 5.00 USD</b>\nПрофиль: сбалансированный" in text
             assert "Мгновенно:" in text and "Продаж в сутки:" in text
+            # sold by listings by default: that sum comes first, both in bold
+            assert "Продажа лотами: <b>" in text and "Мгновенная продажа: <b>" in text
+            assert text.index("Продажа лотами:") < text.index("Мгновенная продажа:")
+            assert text.index("Лотами:") < text.index("Мгновенно:")
             assert "Заплатить:" in text and "RUB" in text
             assert 'href="https://lis-skins.com/Case A"' in text
             assert "Другие варианты" in text
@@ -297,6 +301,11 @@ def test_settings(stored):  # noqa: F811
             assert c.app.cfg().features.history is False
             edited = c.session.sent("EditMessageText")[-1]
             assert any("⬜ История" in b.text for row in edited.reply_markup.inline_keyboard for b in row)
+
+            assert "Продаю в Steam: лотами" in c.session.texts()[-1]
+            await c.press("st:sale:")
+            assert c.app.cfg().general.sale == "instant"
+            assert "Продаю в Steam: в заказы, мгновенно" in c.session.sent("EditMessageText")[-1].text
 
             await c.press("st:wallet:")
             await c.say("xyz")

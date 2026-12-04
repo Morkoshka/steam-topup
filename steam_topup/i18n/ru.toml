@@ -15,6 +15,10 @@ cautious = "осторожный"
 balanced = "сбалансированный"
 aggressive = "агрессивный"
 
+[sales]
+listing = "лотами"
+instant = "в заказы, мгновенно"
+
 [markets]
 lisskins = "Lis-skins"
 avan = "AvanMarket"
@@ -44,7 +48,7 @@ deposit = "{market}: {amount} ({how})"
 calibrated = "по фактическому курсу"
 no_method = "биржевой курс, способ оплаты не задан"
 instant = "Мгновенная продажа: {amount} ({profit})"
-listing = "Продажа лотами: {amount}"
+listing = "Продажа лотами: {amount} ({profit})"
 short = "⚠️ До цели с запасом не хватает {amount}"
 sellable = "Продавать можно с {at}"
 items = "Предметы"
@@ -57,6 +61,7 @@ mixed = "Смешанный"
 only = "Только {market}"
 option_pay = "Заплатить: {amount}"
 option_instant = "Мгновенно: {amount} ({profit})"
+option_listing = "Лотами: {amount} ({profit})"
 option_short = "Не хватает: {amount}"
 
 [topup]
@@ -92,11 +97,12 @@ bad_currency = "Не знаю валюту {currency}.\nПришлите трё�
 done = "Готово.\n\nПрофиль Steam: {steam}\nКошелёк: {wallet}\nОплата: {pay}\nПрофиль подбора: {profile}\nПлощадки: {markets}\n\nНовое пополнение — /topup\nИзменить настройки — /settings"
 
 [settings]
-text = "<b>Настройки</b>\n\nЯзык: {language}\nКошелёк Steam: {wallet}\nОплата: {pay}\nПрофиль подбора: {profile}\nПрофиль Steam: {steam}\n\nФункции и площадки включаются кнопками ниже."
+text = "<b>Настройки</b>\n\nЯзык: {language}\nКошелёк Steam: {wallet}\nОплата: {pay}\nПрофиль подбора: {profile}\nПродаю в Steam: {sale}\nПрофиль Steam: {steam}\n\nФункции и площадки включаются кнопками ниже."
 steam_none = "не указан"
 last_market = "Хотя бы одна площадка должна остаться включённой."
 language_button = "Язык"
 profile_button = "Профиль подбора"
+sale_button = "🔁 Продаю: {sale}"
 wallet_button = "Валюта кошелька"
 pay_button = "Валюта оплаты"
 steam_button = "Профиль Steam"

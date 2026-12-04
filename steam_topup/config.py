@@ -15,11 +15,14 @@ from typing import Any, Union, get_args, get_origin, get_type_hints
 
 from dotenv import load_dotenv
 
+from steam_topup.models import Sale
+
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.toml"
 ENV_PATH = ROOT / ".env"
 
 LANGUAGES = ("ru", "en")
+SALES = tuple(s.value for s in Sale)
 
 
 class ConfigError(Exception):
@@ -45,6 +48,7 @@ class General:
     wallet_currency: str = "USD"  # currency of the Steam wallet
     pay_currency: str = "RUB"  # currency you pay the markets in
     default_profile: str = "balanced"
+    sale: str = "listing"  # listing or instant: the sale whose revenue has to reach the target
     db_path: str = "steam_topup.db"  # relative to the project root
 
 
@@ -260,6 +264,8 @@ def _validate(config: Config) -> None:
         raise ConfigError(f"general.language: one of {', '.join(LANGUAGES)}")
     if general.default_profile not in config.profiles:
         raise ConfigError(f"general.default_profile: no profile {general.default_profile!r}")
+    if general.sale not in SALES:
+        raise ConfigError(f"general.sale: one of {', '.join(SALES)}")
     currencies = {
         "general.wallet_currency": general.wallet_currency,
         "general.pay_currency": general.pay_currency,

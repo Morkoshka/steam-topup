@@ -57,6 +57,21 @@ def test_listing_one_step_below_the_cheapest():
     assert pricing.listing_revenue(b, 3) == 660
 
 
+def test_listing_is_capped_by_the_recent_sales():
+    b = book([(200, 1)], [(300, 3)])
+    assert pricing.listing_unit(b) == seller_receives(299)
+    assert pricing.listing_unit(b, cap=254) == seller_receives(254)
+    assert pricing.listing_unit(b, cap=400) == seller_receives(299)
+    # never below what the best buy order pays
+    assert pricing.listing_unit(b, cap=150) == seller_receives(200)
+
+
+def test_recent_high_takes_the_last_day():
+    hourly = history([500, 240, 250, 230], start=NOW - timedelta(hours=30), step=timedelta(hours=10))
+    assert pricing.recent_high(hourly) == 250  # the 500 is 30 hours older than the last point
+    assert pricing.recent_high(history([])) is None
+
+
 def test_listing_without_listings_falls_back_to_the_best_buy():
     assert pricing.listing_unit(book([(253, 1)])) == 220
     assert pricing.listing_unit(book([])) == 0

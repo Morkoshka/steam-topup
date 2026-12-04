@@ -7,6 +7,7 @@ language = "ru"            # ru or en
 wallet_currency = "USD"    # currency of your Steam wallet
 pay_currency = "RUB"       # currency you pay the markets in
 default_profile = "balanced"
+sale = "listing"           # listing or instant: the sale whose revenue has to reach the target
 db_path = "steam_topup.db" # relative to the project root
 
 [features]

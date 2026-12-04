@@ -55,13 +55,25 @@ def listing_price(book: OrderBook, to_wallet: Callable[[int], int] = _same) -> i
     return max(1, to_wallet(book.sell[0].price) - 1)
 
 
-def listing_unit(book: OrderBook, fees: Fees = DEFAULT_FEES, to_wallet: Callable[[int], int] = _same) -> int:
-    """What one item brings, after fees, listed one step below the cheapest listing. Without listings: the best buy."""
+def listing_unit(
+    book: OrderBook,
+    fees: Fees = DEFAULT_FEES,
+    to_wallet: Callable[[int], int] = _same,
+    cap: int | None = None,
+) -> int:
+    """What one item brings, after fees, listed one step below the cheapest listing.
+
+    `cap` (wallet currency, what the buyer pays) keeps the price at most at what buyers paid lately: a cheapest listing
+    far above the recent sales does not get bought. Never less than the best buy order pays, and that without listings.
+    """
+    units = instant_units(book, 1, fees, to_wallet)
+    instant = units[0] if units else 0
     price = listing_price(book, to_wallet)
     if price is None:
-        units = instant_units(book, 1, fees, to_wallet)
-        return units[0] if units else 0
-    return seller_receives(price, *fees)
+        return instant
+    if cap is not None:
+        price = min(price, cap)
+    return max(seller_receives(price, *fees), instant)
 
 
 def listing_revenue(
@@ -76,6 +88,16 @@ def daily_sales(history: PriceHistory) -> int:
         return 0
     last = history.points[-1].at
     return sum(p.volume for p in history.points if p.at > last - timedelta(days=1))
+
+
+def recent_high(history: PriceHistory, days: float = 1) -> int | None:
+    """The highest median price of the last `days` of the history (counted back from its last point): about the most
+    buyers paid lately. None without points."""
+    if not history.points:
+        return None
+    since = history.points[-1].at - timedelta(days=days)
+    prices = [p.median_price for p in history.points if p.at > since and p.median_price > 0]
+    return max(prices, default=None)
 
 
 def listing_days(qty: int, sales_per_day: int) -> float | None:

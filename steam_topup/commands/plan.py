@@ -13,8 +13,8 @@ import httpx
 
 from steam_topup import db, fx, pricing
 from steam_topup.commands.quote import money
-from steam_topup.config import Config
-from steam_topup.models import Mode
+from steam_topup.config import SALES, Config
+from steam_topup.models import Mode, Sale
 from steam_topup.planner import CHECK_LIMIT, PlanError, Request, Result, Selection, make_plan
 from steam_topup.steam.client import SteamClient, SteamError
 from steam_topup.steam.market import SteamMarket
@@ -29,6 +29,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--pay", metavar="CUR", help="payment currency (default: general.pay_currency)")
     parser.add_argument("--wallet", metavar="CUR", help="Steam wallet currency (default: general.wallet_currency)")
     parser.add_argument("--profile", help="cautious, balanced or aggressive (default: general.default_profile)")
+    parser.add_argument(
+        "--sale", choices=SALES, help="the sale whose revenue has to reach the target (default: general.sale)"
+    )
     parser.add_argument("--market", action="append", help="use only this market, can be repeated")
     parser.add_argument(
         "--check",
@@ -78,6 +81,7 @@ def request(args: argparse.Namespace, config: Config) -> Request:
         wallet=wallet,
         pay=pay,
         profile=args.profile or config.general.default_profile,
+        sale=Sale(args.sale or config.general.sale),
         markets=tuple(args.market or ()),
         check_limit=args.check,
         refresh_markets=True if args.refresh_markets else False if args.no_refresh else None,
@@ -145,8 +149,12 @@ def print_result(result: Result) -> None:
         how = "calibrated rate" if pay.calibrated else (pay.method or "exchange rate, no payment method in config")
         print(f"  {market:<9} {money(deposit, plan.pay_currency):>16}  ({how})")
     wallet = plan.wallet_currency
-    print(f"Instant sale:   {money(plan.instant_revenue, wallet)}  profit {_percent(result.profit(best))}")
-    print(f"Listing sale:   {money(plan.listing_revenue, wallet)}  (one step below the cheapest listing)")
+    totals = {
+        Sale.LISTING: f"Listing sale:   {money(plan.listing_revenue, wallet)}",
+        Sale.INSTANT: f"Instant sale:   {money(plan.instant_revenue, wallet)}",
+    }
+    for sale in (req.sale, *(s for s in Sale if s is not req.sale)):
+        print(f"{totals[sale]}  profit {_percent(result.profit(best, sale))}")
     if req.mode is Mode.RECEIVE and result.target_wallet is not None:
         print(f"Goal:           {money(result.goal, wallet)} = target {money(result.target_wallet, wallet)} + margin")
         if result.shortfall:
@@ -154,7 +162,7 @@ def print_result(result: Result) -> None:
     print(f"Sellable from:  {plan.sellable_at:%Y-%m-%d %H:%M} UTC (Trade Protection)")
 
     print("\nItems:")
-    picks = sorted(best.picks, key=lambda p: -p.revenue)
+    picks = sorted(best.picks, key=lambda p: -p.income(req.sale))
     for p in picks:
         c = p.candidate
         offer = p.source.offer
@@ -163,7 +171,7 @@ def print_result(result: Result) -> None:
         print(
             f"  {p.qty:>3} x {c.name}\n"
             f"        {offer.market}: {money(offer.price, offer.currency)} each;"
-            f" instant {money(p.revenue, wallet)}, listing {money(p.qty * c.listing_unit, wallet)}"
+            f" instant {money(p.revenue, wallet)}, listing {money(p.listing, wallet)}"
             + (f" in {_duration(days)}" if days is not None else "")
             + f"; sells {c.daily_sales}/day, weekly move {vol}\n"
             f"        {offer.url}"
@@ -189,11 +197,12 @@ def _label(key: str) -> str:
 
 
 def _summary(result: Result, sel: Selection, wallet: str) -> str:
-    pay = result.request.pay
+    req = result.request
+    revenue = sel.income(req.sale)
     text = (
-        f"pay {money(sel.total_deposit(result.payments), pay)}, instant {money(sel.revenue, wallet)},"
+        f"pay {money(sel.total_deposit(result.payments), req.pay)}, {req.sale} {money(revenue, wallet)},"
         f" profit {_percent(result.profit(sel))}"
     )
-    if result.request.mode is Mode.RECEIVE and sel.revenue < result.goal:
-        text += f", short by {money(result.goal - sel.revenue, wallet)}"
+    if req.mode is Mode.RECEIVE and revenue < result.goal:
+        text += f", short by {money(result.goal - revenue, wallet)}"
     return text

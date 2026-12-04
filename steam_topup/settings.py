@@ -12,7 +12,7 @@ from dataclasses import fields, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from steam_topup.config import LANGUAGES, Config, Features
+from steam_topup.config import LANGUAGES, SALES, Config, Features
 from steam_topup.markets import ADAPTERS
 from steam_topup.steam.market import CURRENCY_CODES
 
@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 STEAM_ID = "steam.id64"  # the owner's SteamID64, for the public inventory
 SETUP_DONE = "bot.setup_done"  # the /start wizard was finished once
 
-GENERAL_KEYS = ("language", "wallet_currency", "pay_currency", "default_profile")
+GENERAL_KEYS = ("language", "wallet_currency", "pay_currency", "default_profile", "sale")
 FEATURES = tuple(f.name for f in fields(Features))
 
 
@@ -73,6 +73,8 @@ def check(config: Config, key: str, value: Any) -> None:
             raise SettingsError(f"not a currency code: {value!r}")
         if rest == "default_profile" and value not in config.profiles:
             raise SettingsError(f"no profile {value!r}")
+        if rest == "sale" and value not in SALES:
+            raise SettingsError(f"sale: one of {', '.join(SALES)}")
     elif section == "features":
         if rest not in FEATURES or not isinstance(value, bool):
             raise SettingsError(f"unknown setting {key!r}")
@@ -128,6 +130,14 @@ def toggle_market(config: Config, conn: sqlite3.Connection, market: str) -> bool
         return False
     put(conn, f"markets.{market}.enabled", on, config)
     return True
+
+
+def toggle_sale(config: Config, conn: sqlite3.Connection) -> str:
+    """Switch between selling by listings and into the buy orders; returns the new value."""
+    current = effective(config, conn).general.sale
+    sale = SALES[(SALES.index(current) + 1) % len(SALES)]
+    put(conn, "general.sale", sale, config)
+    return sale
 
 
 def toggle_feature(config: Config, conn: sqlite3.Connection, feature: str) -> bool:

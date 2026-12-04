@@ -15,6 +15,10 @@ cautious = "cautious"
 balanced = "balanced"
 aggressive = "aggressive"
 
+[sales]
+listing = "by listings"
+instant = "into buy orders, at once"
+
 [markets]
 lisskins = "Lis-skins"
 avan = "AvanMarket"
@@ -44,7 +48,7 @@ deposit = "{market}: {amount} ({how})"
 calibrated = "calibrated rate"
 no_method = "exchange rate, no payment method set"
 instant = "Instant sale: {amount} ({profit})"
-listing = "Listings: {amount}"
+listing = "Listings: {amount} ({profit})"
 short = "⚠️ Short of the goal with margin by {amount}"
 sellable = "Sellable from {at}"
 items = "Items"
@@ -57,6 +61,7 @@ mixed = "Mixed"
 only = "{market} only"
 option_pay = "Pay: {amount}"
 option_instant = "Instant: {amount} ({profit})"
+option_listing = "Listings: {amount} ({profit})"
 option_short = "Short by: {amount}"
 
 [topup]
@@ -92,11 +97,12 @@ bad_currency = "Unknown currency {currency}.\nSend a three-letter code like <cod
 done = "All set.\n\nSteam profile: {steam}\nWallet: {wallet}\nPayment: {pay}\nSelection profile: {profile}\nMarkets: {markets}\n\nNew top-up: /topup\nChange settings: /settings"
 
 [settings]
-text = "<b>Settings</b>\n\nLanguage: {language}\nSteam wallet: {wallet}\nPayment: {pay}\nSelection profile: {profile}\nSteam profile: {steam}\n\nFeatures and markets are switched with the buttons below."
+text = "<b>Settings</b>\n\nLanguage: {language}\nSteam wallet: {wallet}\nPayment: {pay}\nSelection profile: {profile}\nSelling on Steam: {sale}\nSteam profile: {steam}\n\nFeatures and markets are switched with the buttons below."
 steam_none = "not set"
 last_market = "At least one market has to stay on."
 language_button = "Language"
 profile_button = "Selection profile"
+sale_button = "🔁 Selling: {sale}"
 wallet_button = "Wallet currency"
 pay_button = "Payment currency"
 steam_button = "Steam profile"

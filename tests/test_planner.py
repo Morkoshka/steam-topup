@@ -4,7 +4,7 @@ import pytest
 
 from steam_topup.candidates import Candidate, Payment, Source
 from steam_topup.config import Profile
-from steam_topup.models import Mode, Offer, OrderBook
+from steam_topup.models import Mode, Offer, OrderBook, Sale
 from steam_topup.planner import Request, choose, optimize, to_plan
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
@@ -20,10 +20,10 @@ def offer(name, market="lisskins", price=100):
     return Offer(market, name, price, "USD", 1000, f"https://{market}/{name}")
 
 
-def cand(name, cost, revenue, units=10, market="lisskins", stock=1000, max_qty=1000, vol=None, extra=()):
+def cand(name, cost, revenue, units=10, market="lisskins", stock=1000, max_qty=1000, vol=None, extra=(), listing=None):
     sources = (Source(offer(name, market, round(cost)), cost, stock), *extra)
     marginal = revenue if isinstance(revenue, tuple) else (revenue,) * units
-    return Candidate(name, sources, marginal, max(marginal), 1000, max_qty, vol, EMPTY_BOOK)
+    return Candidate(name, sources, marginal, listing or max(marginal), 1000, max_qty, vol, EMPTY_BOOK)
 
 
 def qty(sel):
@@ -173,3 +173,43 @@ def test_tiny_lines_stay_when_they_save_money():
     items = [cand("A", 100, 130, units=20), cand("T", 10, 14, units=1)]
     sel = optimize(items, Mode.RECEIVE, 1310, profile())
     assert qty(sel) == {"A": 10, "T": 1}
+
+
+def test_listing_sale_covers_the_goal_with_fewer_units():
+    # A sells at 110 into the buy orders and at 130 listed: listed, 4 units cover 500 where at once it takes 5
+    items = [cand("A", 100, 110, listing=130)]
+    assert qty(optimize(items, Mode.RECEIVE, 500, profile())) == {"A": 5}
+    sel = optimize(items, Mode.RECEIVE, 500, profile(), sale=Sale.LISTING)
+    assert qty(sel) == {"A": 4}
+    assert sel.listing_revenue == sel.income(Sale.LISTING) == 520 and sel.revenue == sel.income(Sale.INSTANT) == 440
+
+
+def test_listing_sale_ranks_by_the_listing_price():
+    # at once B is better, listed A is: B's buy orders are close to its listings, A's are far below
+    items = [cand("A", 100, 105, listing=140), cand("B", 100, 120, listing=125)]
+    assert qty(optimize(items, Mode.RECEIVE, 480, profile())) == {"B": 4}
+    assert qty(optimize(items, Mode.RECEIVE, 480, profile(), sale=Sale.LISTING)) == {"A": 4}
+
+
+def test_listing_sale_keeps_the_volume_and_stock_limits():
+    # A may sell 2 a day and B has 1 in stock: 450 listed, the other 150 take 2 units of C
+    items = [
+        cand("A", 100, 110, listing=150, max_qty=2),
+        cand("B", 100, 110, listing=150, stock=1),
+        cand("C", 100, 110, listing=120),
+    ]
+    sel = optimize(items, Mode.RECEIVE, 600, profile(), sale=Sale.LISTING)
+    assert qty(sel) == {"A": 2, "B": 1, "C": 2}
+
+
+def test_listing_units_beyond_the_buy_orders_bring_nothing_at_once():
+    # the buy orders take 2 units, listings are not limited by them: 5 units, of which only 2 sell at once
+    sel = optimize([cand("A", 100, 110, units=2, listing=130)], Mode.RECEIVE, 600, profile(), sale=Sale.LISTING)
+    assert qty(sel) == {"A": 5}
+    assert sel.listing_revenue == 650 and sel.revenue == 220
+
+
+def test_choose_by_the_listing_sale():
+    items = [cand("A", 100, 110, listing=130)]
+    choice = choose(items, Mode.RECEIVE, 500, profile(), PAYS, ["lisskins"], sale=Sale.LISTING)
+    assert choice.best is not None and choice.best.income(Sale.LISTING) == 520

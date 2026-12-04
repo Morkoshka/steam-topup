@@ -34,7 +34,8 @@ class SettingsForm(StatesGroup):
 
 
 class SetCb(CallbackData, prefix="st"):
-    # feature, market: switch `value`; language, wallet, pay, profile, steam: open the choice;
+    # feature, market: switch `value`; sale: switch how the items are sold;
+    # language, wallet, pay, profile, steam: open the choice;
     # set_language, set_wallet, set_pay, set_profile: store `value`; steam_forget; back
     action: str
     value: str = ""
@@ -55,6 +56,7 @@ def text(app: App) -> str:
         wallet=cfg.general.wallet_currency,
         pay=cfg.general.pay_currency,
         profile=escape(label(tr, "profiles", cfg.general.default_profile)),
+        sale=label(tr, "sales", cfg.general.sale),
         steam=steam,
     )
 
@@ -74,6 +76,11 @@ def keyboard(app: App) -> InlineKeyboardMarkup:
         kb.row(
             keyboards.button(f"{keyboards.check(on)} {label(tr, 'markets', m)}", SetCb(action="market", value=m).pack())
         )
+    kb.row(
+        keyboards.button(
+            tr("settings.sale_button", sale=label(tr, "sales", cfg.general.sale)), SetCb(action="sale").pack()
+        )
+    )
     kb.row(
         keyboards.button(tr("settings.language_button"), SetCb(action="language").pack()),
         keyboards.button(tr("settings.profile_button"), SetCb(action="profile").pack()),
@@ -102,6 +109,12 @@ async def cmd_settings(message: Message, state: FSMContext, bot: Bot, app: App) 
 async def on_feature(query: CallbackQuery, callback_data: SetCb, app: App) -> None:
     if callback_data.value in settings.FEATURES:
         settings.toggle_feature(app.config, app.conn, callback_data.value)
+    await query.answer()
+    await _show(query, app)
+
+
+async def on_sale(query: CallbackQuery, app: App) -> None:
+    settings.toggle_sale(app.config, app.conn)
     await query.answer()
     await _show(query, app)
 
@@ -227,6 +240,7 @@ def make_router() -> Router:
     router.message.register(cmd_settings, Command("settings"))
     router.callback_query.register(on_feature, SetCb.filter(F.action == "feature"))
     router.callback_query.register(on_market, SetCb.filter(F.action == "market"))
+    router.callback_query.register(on_sale, SetCb.filter(F.action == "sale"))
     router.callback_query.register(
         on_open, SetCb.filter(F.action.in_({"language", "profile", "wallet", "pay", "steam"}))
     )

@@ -14,6 +14,13 @@ class Mode(StrEnum):
     SPEND = "spend"  # "I am ready to spend 15 000 ₽"
 
 
+class Sale(StrEnum):
+    """How the items are sold on Steam: the sale whose revenue has to reach the target."""
+
+    LISTING = "listing"  # listed one step below the cheapest listing, sold as buyers come
+    INSTANT = "instant"  # sold into the buy orders at once
+
+
 class TopupStatus(StrEnum):
     PLANNED = "planned"
     BOUGHT = "bought"

@@ -103,7 +103,7 @@ class Candidate:
     name: str
     sources: tuple[Source, ...]  # cheapest first
     marginal: tuple[int, ...]  # wallet revenue of the 1st, 2nd, ... unit sold into the buy orders, after fees
-    listing_unit: int  # wallet revenue of one unit listed one step below the cheapest listing
+    listing_unit: int  # wallet revenue of one unit listed, after fees: see pricing.listing_unit
     daily_sales: int
     max_qty: int  # the profile's share of the daily sales
     volatility: float | None  # typical price move in a week, 0.05 is 5%
@@ -294,12 +294,14 @@ async def check(
             found_sources = await _with_depth(found_sources, depth)
         stock = sum(s.stock for s in found_sources)
         marginal = pricing.instant_units(book, min(max_qty, stock), ctx.fees, to_wallet)
+        high = pricing.recent_high(history)
+        cap = ctx.to_wallet(history.currency)(high) if high and history.currency in ctx.steam_rates else None
         found.append(
             Candidate(
                 name=name,
                 sources=found_sources,
                 marginal=tuple(marginal),
-                listing_unit=pricing.listing_unit(book, ctx.fees, to_wallet),
+                listing_unit=pricing.listing_unit(book, ctx.fees, to_wallet, cap),
                 daily_sales=sales,
                 max_qty=max_qty,
                 volatility=pricing.volatility(history),

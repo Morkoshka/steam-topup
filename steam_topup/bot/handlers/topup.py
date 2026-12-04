@@ -31,7 +31,7 @@ from steam_topup.bot.format import label, plan_text, split, when
 from steam_topup.commands.plan import parse_amount
 from steam_topup.config import Config
 from steam_topup.i18n import Translator
-from steam_topup.models import Mode, TopupStatus
+from steam_topup.models import Mode, Sale, TopupStatus
 from steam_topup.planner import PlanError, Request, make_plan
 from steam_topup.settings import is_pay_currency
 from steam_topup.steam.client import SteamError
@@ -171,10 +171,12 @@ def _request(cfg: Config, mode: Mode, amount: int, currency: str | None, profile
         wallet=wallet,
         pay=pay if mode is Mode.RECEIVE else currency,
         profile=profile or cfg.general.default_profile,
+        sale=Sale(cfg.general.sale),
     )
 
 
-def _repeat(topup: topups.Topup, profile: str) -> Request:
+def _repeat(cfg: Config, topup: topups.Topup, profile: str) -> Request:
+    """The same top-up again with another profile, sold the way the settings say now."""
     return Request(
         mode=topup.mode,
         amount=topup.target,
@@ -182,6 +184,7 @@ def _repeat(topup: topups.Topup, profile: str) -> Request:
         wallet=topup.wallet_currency,
         pay=topup.pay_currency,
         profile=profile,
+        sale=Sale(cfg.general.sale),
     )
 
 
@@ -271,7 +274,7 @@ async def on_redo(query: CallbackQuery, callback_data: TopupCb, bot: Bot, app: A
     if callback_data.action == "profile" and isinstance(query.message, Message):
         with suppress(TelegramAPIError):
             await query.message.edit_reply_markup(reply_markup=_still_open(tr, topup))
-    await run_plan(bot, app, cfg, tr, query.from_user.id, _repeat(topup, profile))
+    await run_plan(bot, app, cfg, tr, query.from_user.id, _repeat(cfg, topup, profile))
 
 
 def _still_open(tr: Translator, topup: topups.Topup) -> InlineKeyboardMarkup | None:

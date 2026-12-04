@@ -5,7 +5,7 @@ from html import escape
 
 from steam_topup import pricing
 from steam_topup.i18n import Translator
-from steam_topup.models import Mode
+from steam_topup.models import Mode, Sale
 from steam_topup.planner import Result, Selection
 
 LIMIT = 4096  # Telegram's limit for one message
@@ -69,8 +69,15 @@ def count(n: int) -> str:
     return f"{n:,}".replace(",", " ")
 
 
+def sales(first: Sale) -> tuple[Sale, Sale]:
+    """Both sales, the one that has to reach the target first."""
+    return (first, Sale.INSTANT if first is Sale.LISTING else Sale.LISTING)
+
+
 def plan_text(tr: Translator, result: Result) -> str:
-    """The answer to /topup: totals, then the items with links to buy them, then the other options."""
+    """The answer to /topup: totals, then the items with links to buy them, then the other options.
+
+    Both sales are shown, the request's one first: it is the one the set is picked for."""
     req, plan, best = result.request, result.plan, result.choice.best
     if plan is None or best is None:
         return "\n".join([tr("plan.none"), "", f"<i>{escape(stats_line(tr, result))}</i>"])
@@ -95,20 +102,21 @@ def plan_text(tr: Translator, result: Result) -> str:
                     how=escape(how),
                 )
             )
-    lines += [
-        "",
-        tr("plan.instant", amount=f"<b>{money(plan.instant_revenue, wallet)}</b>", profit=percent(result.profit(best))),
-        tr("plan.listing", amount=money(plan.listing_revenue, wallet)),
-    ]
+    totals = {Sale.LISTING: plan.listing_revenue, Sale.INSTANT: plan.instant_revenue}
+    lines.append("")
+    for sale in sales(req.sale):
+        amount = f"<b>{money(totals[sale], wallet)}</b>"
+        lines.append(tr(f"plan.{sale}", amount=amount, profit=percent(result.profit(best, sale))))
     if req.mode is Mode.RECEIVE and result.shortfall:
         lines.append(tr("plan.short", amount=money(result.shortfall, wallet)))
     lines += ["", tr("plan.sellable", at=when(plan.sellable_at)), "", f"<b>{tr('plan.items')}</b>"]
-    for n, p in enumerate(sorted(best.picks, key=lambda p: -p.revenue), start=1):
+    for n, p in enumerate(sorted(best.picks, key=lambda p: -p.income(req.sale)), start=1):
         c, offer = p.candidate, p.source.offer
         days = pricing.listing_days(p.qty, c.daily_sales)
-        listing = money(p.qty * c.listing_unit, wallet)
+        listing = money(p.listing, wallet)
         if days is not None:
             listing += f", {duration(tr, days)}"
+        amounts = {Sale.LISTING: listing, Sale.INSTANT: money(p.revenue, wallet)}
         lines += [
             "",
             f'{n}. {p.qty} × <a href="{escape(offer.url)}">{escape(c.name)}</a>',
@@ -117,8 +125,7 @@ def plan_text(tr: Translator, result: Result) -> str:
                 market=escape(label(tr, "markets", offer.market)),
                 price=money(offer.price, offer.currency),
             ),
-            tr("plan.item_instant", amount=money(p.revenue, wallet)),
-            tr("plan.item_listing", amount=listing),
+            *(tr(f"plan.item_{sale}", amount=amounts[sale]) for sale in sales(req.sale)),
             tr("plan.item_sales", sales=count(c.daily_sales)),
         ]
     others = {k: v for k, v in result.choice.options.items() if v is not best}
@@ -135,12 +142,13 @@ def plan_text(tr: Translator, result: Result) -> str:
 
 def _option(tr: Translator, result: Result, key: str, sel: Selection) -> list[str]:
     name = tr("plan.mixed") if key == "mixed" else tr("plan.only", market=label(tr, "markets", key))
-    wallet = result.request.wallet
+    req = result.request
+    revenue = sel.income(req.sale)
     lines = [
         escape(name),
-        tr("plan.option_pay", amount=money(sel.total_deposit(result.payments), result.request.pay)),
-        tr("plan.option_instant", amount=money(sel.revenue, wallet), profit=percent(result.profit(sel))),
+        tr("plan.option_pay", amount=money(sel.total_deposit(result.payments), req.pay)),
+        tr(f"plan.option_{req.sale}", amount=money(revenue, req.wallet), profit=percent(result.profit(sel))),
     ]
-    if result.request.mode is Mode.RECEIVE and sel.revenue < result.goal:
-        lines.append(tr("plan.option_short", amount=money(result.goal - sel.revenue, wallet)))
+    if req.mode is Mode.RECEIVE and revenue < result.goal:
+        lines.append(tr("plan.option_short", amount=money(result.goal - revenue, req.wallet)))
     return lines
