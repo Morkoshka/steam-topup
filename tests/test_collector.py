@@ -120,7 +120,7 @@ def test_orderbooks_stop_on_rate_limit(ready, fast_steam):
 def test_orderbooks_skip_names_steam_rejected(ready, fast_steam):
     calls = []
     reports = run(ready, fast_steam, "collect_orderbooks", calls=calls, status={"B": 500}, passes=2)
-    assert reports[0] == "2 order books, 1 errors"
+    assert reports[0] == "2 order books, 1 errors (first: orderbook: HTTP 500)"
     assert names(calls).count("B") == 1
 
 

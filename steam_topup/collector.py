@@ -16,8 +16,9 @@ whose stored order book is younger than collect.orderbook_fresh_minutes is skipp
 priority, so the owner's requests and tracking pass first.
 """
 
+import logging
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -33,6 +34,8 @@ from steam_topup.scheduler import NotReady, Task, TryLater
 from steam_topup.steam.client import Priority, RateLimited, SteamError
 from steam_topup.steam.market import SteamMarket, load_price_history
 from steam_topup.steam.rates import fetch_rates, load_rates, save_rates
+
+log = logging.getLogger(__name__)
 
 PROMISING = 0.9  # estimated revenue per unit of cost worth a fresh order book before unknown names
 RATES_MAX_AGE = timedelta(days=7)  # Steam's rates used for ranking only, an old one is fine
@@ -145,23 +148,31 @@ class Collector:
             return "switched off (collect.orderbooks_per_pass = 0)"
         now = datetime.now(UTC)
         fresh = fresh_books(self.conn, now - _minutes(self.config.collect.orderbook_fresh_minutes))
+        names = (e.name for e in book_order(await self.rank(now)) if e.name not in fresh)
+        return await self._fetch(names, self.steam.orderbook, limit, now, "order books")
+
+    async def _fetch(self, names: Iterable[str], fetch: Callable, limit: int, now: datetime, what: str) -> str:
+        """`fetch(name, priority)` for up to `limit` names, the ones Steam rejected lately skipped. A rate limit ends
+        the pass: the next one comes on the interval."""
         fetched = errors = 0
-        stopped = ""
-        for est in book_order(await self.rank(now)):
+        first_error = stopped = ""
+        for name in names:
             if fetched + errors >= limit:
                 break
-            if est.name in fresh or self._skipped(est.name, now):
+            if self._skipped(name, now):
                 continue
             try:
-                await self.steam.orderbook(est.name, Priority.DEALS)
+                await fetch(name, Priority.DEALS)
                 fetched += 1
             except RateLimited:
                 stopped = ", stopped: Steam rate limit"
                 break
-            except SteamError:
-                self._failed[est.name] = now
+            except SteamError as e:
+                log.debug("%s", e)
+                self._failed[name] = now
                 errors += 1
-        return f"{fetched} order books, {errors} errors{stopped}"
+                first_error = first_error or f" (first: {e})"
+        return f"{fetched} {what}, {errors} errors{first_error}{stopped}"
 
     async def collect_histories(self) -> str:
         limit = self.config.collect.histories_per_pass
@@ -169,25 +180,14 @@ class Collector:
             return "switched off (collect.histories_per_pass = 0)"
         now = datetime.now(UTC)
         ttl = timedelta(seconds=self.config.steam.cache_ttl.get("price_history", 0))
-        fetched = errors = 0
-        stopped = ""
-        for est in await self.rank(now):
-            if fetched + errors >= limit:
-                break
-            if est.basis != "orderbook" or (est.ratio or 0.0) <= MIN_RATIO or self._skipped(est.name, now):
-                continue
-            if ttl and load_price_history(self.conn, est.name, now - ttl) is not None:
-                continue
-            try:
-                await self.steam.price_history(est.name, Priority.DEALS)
-                fetched += 1
-            except RateLimited:
-                stopped = ", stopped: Steam rate limit"
-                break
-            except SteamError:
-                self._failed[est.name] = now
-                errors += 1
-        return f"{fetched} price histories, {errors} errors{stopped}"
+        names = (
+            e.name
+            for e in await self.rank(now)
+            if e.basis == "orderbook"
+            and (e.ratio or 0.0) > MIN_RATIO
+            and not (ttl and load_price_history(self.conn, e.name, now - ttl) is not None)
+        )
+        return await self._fetch(names, self.steam.price_history, limit, now, "price histories")
 
     async def cleanup(self) -> str:
         quotes, days = fold_quotes(self.conn, self.config.collect.keep_quotes_days)
