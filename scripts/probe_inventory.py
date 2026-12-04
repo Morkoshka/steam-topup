@@ -72,12 +72,38 @@ def main() -> None:
         if shown > 15:
             continue
         print(f"\n{d.get('market_hash_name')}: tradable={d.get('tradable')} marketable={d.get('marketable')}")
-        extra = {k: v for k, v in {**a, **d}.items() if k not in {
-            "appid", "contextid", "assetid", "classid", "instanceid", "amount", "currency", "icon_url",
-            "icon_url_large", "descriptions", "actions", "market_actions", "tags", "name", "market_name",
-            "market_hash_name", "name_color", "background_color", "type", "commodity", "tradable", "marketable",
-            "market_tradable_restriction", "market_marketable_restriction", "owner_actions",
-        }}
+        extra = {
+            k: v
+            for k, v in {**a, **d}.items()
+            if k
+            not in {
+                "appid",
+                "contextid",
+                "assetid",
+                "classid",
+                "instanceid",
+                "amount",
+                "currency",
+                "icon_url",
+                "icon_url_large",
+                "descriptions",
+                "actions",
+                "market_actions",
+                "tags",
+                "name",
+                "market_name",
+                "market_hash_name",
+                "name_color",
+                "background_color",
+                "type",
+                "commodity",
+                "tradable",
+                "marketable",
+                "market_tradable_restriction",
+                "market_marketable_restriction",
+                "owner_actions",
+            }
+        }
         if extra:
             print(f"  прочие поля: {extra}")
         for key in ("market_tradable_restriction", "market_marketable_restriction"):

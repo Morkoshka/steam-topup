@@ -81,7 +81,9 @@ def main() -> None:
         locked = unlock_at is not None
         combo[(internal, dtype, locked)] += 1
         if len(examples[(internal, dtype, locked)]) < 3:
-            examples[(internal, dtype, locked)].append(f"{name} — ${price}" + (f", unlock_at {unlock_at}" if locked else ""))
+            examples[(internal, dtype, locked)].append(
+                f"{name} — ${price}" + (f", unlock_at {unlock_at}" if locked else "")
+            )
         if locked:
             if len(unlock_samples) < 5:
                 unlock_samples.append(unlock_at)
@@ -109,7 +111,9 @@ def main() -> None:
                 continue
             ratios = [d[b] / d[a] for d in min_price.values() if a in d and b in d]
             if len(ratios) >= 5:
-                print(f"\nминимальная цена {b} / {a}: медиана {statistics.median(ratios):.3f} по {len(ratios)} названиям")
+                print(
+                    f"\nминимальная цена {b} / {a}: медиана {statistics.median(ratios):.3f} по {len(ratios)} названиям"
+                )
 
     # С какой группой совпадает минимальная цена из короткой выгрузки csgo.json
     with urllib.request.urlopen(urllib.request.Request(MIN_URL, headers=UA), timeout=120) as r:

@@ -1,0 +1,15 @@
+# secrets and local config
+.env
+config.toml
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+
+# data and logs
+*.db
+*.db-*
+*.log

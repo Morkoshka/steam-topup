@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import time
 import urllib.error
 import urllib.parse
@@ -64,10 +63,12 @@ def orderbook(name: str) -> None:
     buy, sell = d["rgCompactBuyOrders"], d["rgCompactSellOrders"]
     print(
         f"  стакан: {status}, {dt:.1f} с, валюта {d['eCurrency']}, лучший заказ {d['amtMaxBuyOrder']}, "
-        f"минимальный лот {d['amtMinSellOrder']} (в минимальных единицах), заказов {d['cBuyOrders']}, лотов {d['cSellOrders']}"
+        f"минимальный лот {d['amtMinSellOrder']} (в минимальных единицах), "
+        f"заказов {d['cBuyOrders']}, лотов {d['cSellOrders']}"
     )
-    print(f"    заказы на покупку [цена, штук]: {list(zip(buy[::2], buy[1::2]))[:4]}, уровней {len(buy) // 2}")
-    print(f"    лоты [цена, штук]: {list(zip(sell[::2], sell[1::2]))[:4]}, уровней {len(sell) // 2}")
+    buy_levels = list(zip(buy[::2], buy[1::2], strict=False))
+    print(f"    заказы на покупку [цена, штук]: {buy_levels[:4]}, уровней {len(buy) // 2}")
+    print(f"    лоты [цена, штук]: {list(zip(sell[::2], sell[1::2], strict=False))[:4]}, уровней {len(sell) // 2}")
 
 
 def pricehistory(name: str) -> None:

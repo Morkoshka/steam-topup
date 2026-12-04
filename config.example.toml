@@ -1,0 +1,96 @@
+# steam-topup settings. Copy to config.toml and change what you need: keys you leave out keep these defaults.
+# Secrets (bot token, owner id, aggregator key, proxy) go to .env, see .env.example.
+# Money is in minor units: 1500 is $15.00 or 15.00 ₽. Shares are fractions: 0.05 is 5%.
+
+[general]
+language = "ru"            # ru or en
+wallet_currency = "USD"    # currency of your Steam wallet
+pay_currency = "RUB"       # currency you pay the markets in
+default_profile = "balanced"
+db_path = "steam_topup.db" # relative to the project root
+
+[features]
+sell_advice = true  # advice on day 7: price and order of sales
+deal_alerts = true  # message when a top-up becomes unusually profitable
+history = true      # history, statistics and CSV export
+charts = true       # PNG charts, needs matplotlib
+
+# Selection profiles. Starting values, to be tuned on real data.
+[profiles.cautious]
+margin = 0.08             # instant revenue must exceed the target by this share
+min_daily_sales = 200     # skip items that sell less often on Steam
+max_volume_share = 0.05   # at most this share of an item's daily Steam sales
+max_item_share = 0.25     # at most this share of the whole set in one item
+volatility_penalty = 1.0  # 0: ignore volatility, 1: high penalty
+
+[profiles.balanced]
+margin = 0.05
+min_daily_sales = 50
+max_volume_share = 0.1
+max_item_share = 0.4
+volatility_penalty = 0.5
+
+[profiles.aggressive]
+margin = 0.02
+min_daily_sales = 10
+max_volume_share = 0.25
+max_item_share = 0.7
+volatility_penalty = 0.0
+
+[steam]
+base_url = "https://steamcommunity.com"
+steam_fee = 0.05  # Valve's part of every sale
+game_fee = 0.1    # the game's part (CS2)
+min_fee = 1       # each part is at least this many minor units
+trade_protection_days = 7
+wallet_limit_usd = 2000
+max_backoff = 900 # longest pause after HTTP 429, seconds
+
+[steam.min_interval]  # seconds between requests to one endpoint
+orderbook = 1.0
+price_history = 3.0
+priceoverview = 30.0
+inventory = 10.0
+
+[steam.cache_ttl]  # seconds a response stays in the cache
+orderbook = 600
+price_history = 86400
+priceoverview = 14400
+
+# Markets that sell from their own bots. min_price/max_price in minor units of the market currency, 0: no limit.
+[markets.lisskins]
+enabled = true
+currency = "USD"
+min_price = 0
+max_price = 0
+blacklist = []  # market_hash_name values to skip
+
+[markets.avan]
+enabled = true
+currency = "USD"
+min_price = 0
+max_price = 0
+blacklist = []
+
+# Ways to pay a market. The fees are placeholders: check the deposit page of the market and set your own.
+[payment_methods.lisskins_sbp]
+market = "lisskins"
+currency = "RUB"
+fee = 0.0
+min_deposit = 0
+
+[payment_methods.avan_sbp]
+market = "avan"
+currency = "RUB"
+fee = 0.0
+min_deposit = 0
+
+[intervals]  # minutes between periodic tasks
+lisskins_full = 480   # full Lis-skins export, about 230 MB each time
+lisskins_quick = 60
+avan = 90
+steam_rates = 240
+fx = 240
+tracker = 240         # re-pricing of bought items
+deals = 90
+daily_summary_hour = 10

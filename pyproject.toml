@@ -1,0 +1,21 @@
+[project]
+name = "steam-topup"
+version = "0.1.0"
+description = "Telegram bot that tops up a Steam wallet with CS2 skins bought on bot-owned markets"
+readme = "docs/plan.md"
+license = "MIT"
+requires-python = ">=3.12"
+# Pinned dependencies are in requirements.txt, the server installs them from there
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
