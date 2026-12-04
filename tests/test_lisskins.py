@@ -7,7 +7,7 @@ import pytest
 from conftest import json_fixture, read_fixture
 
 from steam_topup.config import Market
-from steam_topup.markets.lisskins import LisSkins, LisSkinsError, iter_offers, parse_quick, slug_url
+from steam_topup.markets.lisskins import LisSkins, LisSkinsError, iter_offers, parse_quick, slug_url, steam_name
 
 
 async def chunks(data: bytes, size: int):
@@ -106,6 +106,53 @@ def test_price_band_counts_close_offers_at_the_highest_price():
 
     (offer,) = asyncio.run(run())
     assert (offer.price, offer.qty) == (101, 2)
+
+
+@pytest.mark.parametrize(
+    ("name", "steam"),
+    [
+        ("★ Karambit | Doppler Phase 2 (Factory New)", "★ Karambit | Doppler (Factory New)"),
+        ("★ StatTrak™ Butterfly Knife | Gamma Doppler Phase 4 (Factory New)", None),
+        ("★ M9 Bayonet | Gamma Doppler Emerald (Minimal Wear)", "★ M9 Bayonet | Gamma Doppler (Minimal Wear)"),
+        ("★ Bayonet | Doppler Black Pearl (Factory New)", "★ Bayonet | Doppler (Factory New)"),
+        ("★ Flip Knife | Doppler Ruby (Factory New)", "★ Flip Knife | Doppler (Factory New)"),
+        ("★ Talon Knife | Doppler Sapphire", "★ Talon Knife | Doppler"),
+        ("AK-47 | Emerald Pinstripe (Field-Tested)", "AK-47 | Emerald Pinstripe (Field-Tested)"),
+        ("MP9 | Ruby Poison Dart (Factory New)", "MP9 | Ruby Poison Dart (Factory New)"),
+        ("Sticker | Doppler Poison Frog (Foil)", "Sticker | Doppler Poison Frog (Foil)"),
+        ("★ Karambit | Doppler (Factory New)", "★ Karambit | Doppler (Factory New)"),
+    ],
+)
+def test_steam_name_drops_the_doppler_phase(name, steam):
+    expected = steam or "★ StatTrak™ Butterfly Knife | Gamma Doppler (Factory New)"
+    assert steam_name(name) == expected
+
+
+def test_doppler_phases_fold_into_one_offer():
+    knife = "★ Karambit | Doppler {} (Factory New)"
+    prices = {"Phase 1": 900.0, "Phase 2": 800.0, "Ruby": 3000.0}
+    data = {
+        "items": [
+            {"name": knife.format(phase), "price": p, "unlock_at": None, "is_internal": True}
+            for phase, p in prices.items()
+        ]
+        + [{"name": knife.format("Phase 3"), "price": 801.0, "unlock_at": None, "is_internal": True}]
+    }
+    quick = [{"name": knife.format("Phase 2"), "price": 790.0, "count": 3, "url": "https://lis-skins.com/phase-2/"}]
+
+    def phase_handler(request):
+        if request.url.path.endswith("/csgo.json"):
+            return httpx.Response(200, json=quick)
+        return httpx.Response(200, json=data)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(phase_handler)) as http:
+            return await LisSkins(Market(), http).fetch_offers()
+
+    (offer,) = asyncio.run(run())
+    assert offer.market_hash_name == "★ Karambit | Doppler (Factory New)"
+    assert (offer.price, offer.qty) == (80100, 2)  # Phase 2 and Phase 3 are within 1%
+    assert offer.url == "https://lis-skins.com/phase-2/"  # the page of the cheapest phase
 
 
 def test_only_usd():

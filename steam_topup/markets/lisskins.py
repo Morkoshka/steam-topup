@@ -33,6 +33,16 @@ HEADERS = {"User-Agent": "Mozilla/5.0", "Accept-Encoding": "gzip"}
 # cheapest one count as one offer whose price is the highest of them: the cost is never understated.
 PRICE_BAND = 0.01
 
+# Lis-skins names Doppler knives and gloves with their phase ("★ Karambit | Doppler Phase 2 (Factory New)"), Steam
+# without it. Buy orders on Steam take any phase, so phases fold into Steam's name and the cheapest one counts.
+# Only right after "Doppler": "Emerald Pinstripe", "Ruby Poison Dart" and the sticker "Doppler Poison Frog" stay.
+_PHASE = re.compile(r"\b((?:Gamma )?Doppler) (?:Phase [1-4]|Ruby|Sapphire|Black Pearl|Emerald)(?= \(|$)")
+
+
+def steam_name(name: str) -> str:
+    """The market_hash_name Steam knows for a Lis-skins name."""
+    return _PHASE.sub(r"\1", name)
+
 
 class LisSkinsError(Exception):
     pass
@@ -97,10 +107,11 @@ async def iter_offers(chunks: AsyncIterator[bytes]) -> AsyncIterator[dict[str, A
 
 
 class _Totals:
-    """Prices of the usable offers per name, folded into one Offer per name at the end."""
+    """Prices of the usable offers per Steam name, folded into one Offer per name at the end. Each price keeps the
+    Lis-skins name it came from, for the page URL."""
 
     def __init__(self) -> None:
-        self.prices: dict[str, list[int]] = defaultdict(list)
+        self.prices: dict[str, list[tuple[int, str]]] = defaultdict(list)
         self.seen = 0
         self.skipped_external = 0
         self.skipped_locked = 0
@@ -113,14 +124,15 @@ class _Totals:
         if offer.get("unlock_at"):
             self.skipped_locked += 1
             return
-        self.prices[offer["name"]].append(round(offer["price"] * 100))
+        name = offer["name"]
+        self.prices[steam_name(name)].append((round(offer["price"] * 100), name))
 
     def offers(self, currency: str, urls: dict[str, QuickRow]) -> list[Offer]:
         result = []
         for name, prices in self.prices.items():
-            cheapest = min(prices)
-            band = [p for p in prices if p <= cheapest * (1 + PRICE_BAND)]
-            row = urls.get(name)
+            cheapest, page = min(prices)
+            band = [p for p, _ in prices if p <= cheapest * (1 + PRICE_BAND)]
+            row = urls.get(page)
             result.append(
                 Offer(
                     market="lisskins",
@@ -128,7 +140,7 @@ class _Totals:
                     price=max(band),
                     currency=currency,
                     qty=len(band),
-                    url=row.url if row else slug_url(name),
+                    url=row.url if row else slug_url(page),
                     unlock_at=None,
                     bot_owned=True,
                 )
