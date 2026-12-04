@@ -27,7 +27,7 @@ def test_module_entry_point():
 
 @pytest.mark.parametrize(
     "argv",
-    [["run"], ["quote", "AK-47 | Redline (Field-Tested)", "--wallet", "RUB"], ["plan", "220", "USD"], ["collect"]],
+    [["run"], ["plan", "220", "USD"], ["collect"]],
 )
 def test_stubs_say_not_ready(tmp_path, capsys, argv):
     code = main(["--config", str(tmp_path / "none.toml"), "--env", str(tmp_path / "none.env"), *argv])
