@@ -364,6 +364,7 @@ class Result:
     goal: int  # receive: wallet revenue needed, margin included; spend: budget in the pay currency
     target_wallet: int | None  # receive: the target itself in the wallet currency
     warnings: list[str] = field(default_factory=list)
+    pay_to_usd: float | None = None  # exchange rate, to show the cost in dollars too
 
     def profit(self, sel: Selection, sale: Sale | None = None) -> float | None:
         """Wallet revenue per unit spent, both in the wallet currency at the exchange rate, minus one: 0.3 is +30%.
@@ -482,7 +483,7 @@ async def make_plan(
         raise PlanError("no market offers stored: download them first (plan --refresh-markets)")
 
     # Rates: exchange rates for money, Steam's own for the wallet
-    currencies = {req.pay, req.wallet, req.currency} | {config.markets[m].currency for m in markets}
+    currencies = {req.pay, req.wallet, req.currency, "USD"} | {config.markets[m].currency for m in markets}
     currencies |= {p.currency for p in config.payment_methods.values() if p.market in markets}
     await fx.ensure(conn, http, currencies, timedelta(minutes=config.intervals.fx))
     steam_currencies = {req.wallet} | ({req.currency} if req.mode is Mode.RECEIVE else set())
@@ -525,7 +526,8 @@ async def make_plan(
     )
     choice = choose(found, req.mode, goal, profile, pays, markets, pay_to_wallet * MIN_RATIO, req.sale)
     plan = to_plan(choice.best, req, pays, config.steam.trade_protection_days) if choice.best else None
-    result = Result(req, plan, choice, found, stats, pays, pay_to_wallet, goal, target_wallet, warnings)
+    pay_to_usd = fx.rate(conn, req.pay, "USD")
+    result = Result(req, plan, choice, found, stats, pays, pay_to_wallet, goal, target_wallet, warnings, pay_to_usd)
     if req.mode is Mode.SPEND and choice.best is not None:
         revenue = choice.best.income(req.sale)
         if convert(revenue, req.wallet, "USD", steam_rates) > config.steam.wallet_limit_usd * 100:

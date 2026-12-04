@@ -87,7 +87,7 @@ def plan_text(tr: Translator, result: Result) -> str:
         f"<b>{tr(title, amount=money(req.amount, req.currency))}</b>",
         tr("plan.profile", profile=escape(label(tr, "profiles", req.profile))),
         "",
-        tr("plan.pay", amount=f"<b>{money(plan.cost, plan.pay_currency)}</b>"),
+        tr("plan.pay", amount=_cost(plan.cost, plan.pay_currency, result.pay_to_usd)),
     ]
     deposits = best.deposits(result.payments)
     if len(deposits) > 1 or not result.payments[next(iter(deposits))].method:
@@ -138,6 +138,14 @@ def plan_text(tr: Translator, result: Result) -> str:
         lines += [f"⚠️ {escape(w)}" for w in result.warnings]
     lines += ["", f"<i>{escape(stats_line(tr, result))}</i>"]
     return "\n".join(lines)
+
+
+def _cost(cost: int, currency: str, to_usd: float | None) -> str:
+    """The cost in bold, and in dollars after a bullet when paid in another currency: handy for paying in crypto."""
+    text = f"<b>{money(cost, currency)}</b>"
+    if currency != "USD" and to_usd:
+        text += f" • <b>{money(round(cost * to_usd), 'USD')}</b>"
+    return text
 
 
 def _option(tr: Translator, result: Result, key: str, sel: Selection) -> list[str]:

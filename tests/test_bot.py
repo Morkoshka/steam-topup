@@ -169,6 +169,7 @@ def test_topup_sends_a_plan_and_bought_marks_it(stored):  # noqa: F811
             assert text.index("Продажа лотами:") < text.index("Мгновенная продажа:")
             assert text.index("Лотами:") < text.index("Мгновенно:")
             assert "Заплатить:" in text and "RUB" in text
+            assert "RUB</b> • <b>" in text and "USD</b>" in text  # the cost in dollars too
             assert 'href="https://lis-skins.com/Case A"' in text
             assert "Другие варианты" in text
             # the "working" message is gone, the plan is stored and its buttons point at it
