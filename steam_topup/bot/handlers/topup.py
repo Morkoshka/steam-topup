@@ -25,6 +25,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from steam_topup import fx, topups
 from steam_topup.bot import keyboards
+from steam_topup.bot.cleanup import reset, sweep, trash
 from steam_topup.bot.context import App
 from steam_topup.bot.format import label, plan_text, split, when
 from steam_topup.commands.plan import parse_amount
@@ -39,6 +40,7 @@ from steam_topup.steam.market import CURRENCY_CODES
 log = logging.getLogger(__name__)
 
 COMMANDS = ("topup",)
+ORDER = 10  # first in the command menu
 PROGRESS_EVERY = 10.0  # seconds between edits of the "working" message
 
 SPEND_WORDS = {"spend", "потратить", "трачу", "-s"}
@@ -197,7 +199,7 @@ def read_request(cfg: Config, tr: Translator, text: str, mode: Mode | None) -> R
 async def cmd_topup(
     message: Message, command: CommandObject, state: FSMContext, bot: Bot, app: App, cfg: Config, tr: Translator
 ) -> None:
-    await state.clear()
+    await reset(bot, message.chat.id, state)
     if command.args:
         req = read_request(cfg, tr, command.args, None)
         if isinstance(req, str):
@@ -210,31 +212,32 @@ async def cmd_topup(
         keyboards.button(tr("topup.mode_receive"), TopupCb(action="mode", value=Mode.RECEIVE).pack()),
         keyboards.button(tr("topup.mode_spend"), TopupCb(action="mode", value=Mode.SPEND).pack()),
     )
-    await message.answer(tr("topup.ask_mode"), reply_markup=kb.as_markup())
+    await trash(state, await message.answer(tr("topup.ask_mode"), reply_markup=kb.as_markup()))
 
 
-async def on_mode(query: CallbackQuery, callback_data: TopupCb, state: FSMContext, cfg: Config, tr: Translator):
+async def on_mode(
+    query: CallbackQuery, callback_data: TopupCb, state: FSMContext, bot: Bot, cfg: Config, tr: Translator
+) -> None:
     mode = Mode(callback_data.value)
+    await query.answer()
+    await sweep(bot, query.from_user.id, state)
     await state.set_state(TopupForm.amount)
     await state.update_data(mode=mode.value)
-    await query.answer()
     if mode is Mode.RECEIVE:
         text = tr("topup.ask_receive", currency=cfg.general.wallet_currency)
     else:
         text = tr("topup.ask_spend", currency=cfg.general.pay_currency)
-    if isinstance(query.message, Message):
-        with suppress(TelegramAPIError):
-            await query.message.edit_reply_markup(reply_markup=None)
-    await query.bot.send_message(query.from_user.id, text)
+    await trash(state, await bot.send_message(query.from_user.id, text))
 
 
 async def on_amount(message: Message, state: FSMContext, bot: Bot, app: App, cfg: Config, tr: Translator) -> None:
     data = await state.get_data()
+    await trash(state, message)
     req = read_request(cfg, tr, message.text or "", Mode(data.get("mode", Mode.RECEIVE)))
     if isinstance(req, str):
-        await message.answer(req)  # the state stays: the next message is another try
+        await trash(state, await message.answer(req))  # the state stays: the next message is another try
         return
-    await state.clear()
+    await reset(bot, message.chat.id, state)
     await run_plan(bot, app, cfg, tr, message.chat.id, req)
 
 

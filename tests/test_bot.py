@@ -36,6 +36,7 @@ class FakeSession(BaseSession):
         super().__init__()
         self.calls: list = []
         self.ids = itertools.count(500)
+        self.messages: dict[int, str] = {}  # id -> text of every message the bot sent
 
     async def close(self) -> None:
         pass
@@ -44,8 +45,12 @@ class FakeSession(BaseSession):
         raise NotImplementedError
         yield b""
 
-    def _message(self, chat_id, text=None, reply_markup=None) -> dict:
-        message = {"message_id": next(self.ids), "date": 0, "chat": {"id": chat_id, "type": "private"}, "text": text}
+    def _message(self, chat_id, text=None, reply_markup=None, edited: int | None = None) -> dict:
+        """A new message, or the edited one keeping its id."""
+        message_id = edited if edited is not None else next(self.ids)
+        message = {"message_id": message_id, "date": 0, "chat": {"id": chat_id, "type": "private"}, "text": text}
+        if edited is None:
+            self.messages[message_id] = text
         if reply_markup is not None:
             message["reply_markup"] = json.loads(reply_markup.model_dump_json(exclude_none=True))
         return message
@@ -55,10 +60,12 @@ class FakeSession(BaseSession):
         name = type(method).__name__
         if name == "GetMe":
             result = {"id": 42, "is_bot": True, "first_name": "Bot", "username": "test_bot"}
-        elif name in ("SendMessage", "EditMessageText"):
-            result = self._message(method.chat_id or OWNER, method.text, method.reply_markup)
+        elif name == "SendMessage":
+            result = self._message(method.chat_id, method.text, method.reply_markup)
+        elif name == "EditMessageText":
+            result = self._message(method.chat_id or OWNER, method.text, method.reply_markup, method.message_id)
         elif name == "EditMessageReplyMarkup":
-            result = self._message(method.chat_id or OWNER, "", method.reply_markup)
+            result = self._message(method.chat_id or OWNER, "", method.reply_markup, method.message_id)
         else:
             result = True
         response = self.check_response(bot, method, 200, json.dumps({"ok": True, "result": result}))
@@ -69,6 +76,14 @@ class FakeSession(BaseSession):
 
     def texts(self) -> list[str]:
         return [c.text for c in self.sent()]
+
+    def deleted(self) -> list[str]:
+        """Texts of the bot's messages deleted so far."""
+        ids = [i for c in self.sent("DeleteMessages") for i in c.message_ids]
+        return [self.messages[i] for i in ids if i in self.messages]
+
+    def deleted_ids(self) -> set[int]:
+        return {i for c in self.sent("DeleteMessages") for i in c.message_ids}
 
 
 class Chat:
@@ -147,7 +162,8 @@ def test_topup_sends_a_plan_and_bought_marks_it(stored):  # noqa: F811
         async with chat(stored) as c:
             await c.say("/topup 5 USD")
             text = c.session.texts()[-1]
-            assert "Получить 5.00 USD · профиль сбалансированный" in text
+            assert "<b>Получить 5.00 USD</b>\nПрофиль: сбалансированный" in text
+            assert "Мгновенно:" in text and "Продаж в сутки:" in text
             assert "Заплатить:" in text and "RUB" in text
             assert 'href="https://lis-skins.com/Case A"' in text
             assert "Другие варианты" in text
@@ -177,12 +193,17 @@ def test_topup_asks_mode_and_amount(stored):  # noqa: F811
             await c.say("/topup")
             assert c.buttons() == ["tp:mode:0:receive", "tp:mode:0:spend"]
             await c.press("tp:mode:0:spend")
+            assert "Что нужно?" in c.session.deleted()
             assert "Сколько потратить" in c.session.texts()[-1]
             await c.say("lots")
             assert "Не понял сумму" in c.session.texts()[-1]
             await c.say("300")  # the state survived the bad answer
             text = c.session.texts()[-1]
             assert "Потратить 300.00 RUB" in text
+            # the question, the error and both typed answers are gone
+            deleted = c.session.deleted()
+            assert any("Сколько потратить" in t for t in deleted) and any("Не понял сумму" in t for t in deleted)
+            assert {3, 4} <= c.session.deleted_ids()  # the owner's messages "lots" and "300"
             topup = topups.get(c.app.conn, conn_topup_id(c.app))
             assert topup.mode is Mode.SPEND and topup.pay_currency == "RUB"
 
@@ -199,7 +220,7 @@ def test_another_profile_recalculates(stored):  # noqa: F811
             data = [b.callback_data for row in markup.inline_keyboard for b in row]
             assert f"tp:profile:{first}:aggressive" in data and f"tp:back:{first}:" in data
             await c.press(f"tp:profile:{first}:aggressive")
-            assert "профиль агрессивный" in c.session.texts()[-1]
+            assert "Профиль: агрессивный" in c.session.texts()[-1]
             second = topups.get(c.app.conn, conn_topup_id(c.app))
             assert second.id != first and second.profile == "aggressive" and second.target == 500
 
@@ -236,7 +257,7 @@ def test_start_wizard(stored):  # noqa: F811
             assert c.buttons() == ["wz:lang:ru", "wz:lang:en"]
             await c.press("wz:lang:en")
             assert "link to your Steam profile" in c.session.texts()[-1]
-            assert c.session.sent("SetMyCommands")[-1].commands[0].description == "Settings"
+            assert c.session.sent("SetMyCommands")[-1].commands[0].description == "New top-up"
             await c.say("not a profile at all")
             assert "Profile not found" in c.session.texts()[-1]
             await c.say(f"https://steamcommunity.com/profiles/{STEAM_ID}")
@@ -251,8 +272,11 @@ def test_start_wizard(stored):  # noqa: F811
             assert c.alerts() == ["At least one market has to stay on."]
             await c.press("wz:done:")
             done = c.session.texts()[-1]
-            assert "All set" in done and "Wallet: EUR, payment: USD, profile: cautious" in done
-            assert "Markets: Lis-skins." in done
+            assert "All set" in done
+            assert "Wallet: EUR\nPayment: USD\nSelection profile: cautious\nMarkets: Lis-skins\n" in done
+            assert f"Steam profile: https://steamcommunity.com/profiles/{STEAM_ID}" in done
+            # every step's question and every typed answer is gone, only the summary stays
+            assert set(c.session.messages) - c.session.deleted_ids() == {max(c.session.messages)}
 
             cfg = c.app.cfg()
             assert cfg.general.language == "en" and cfg.general.default_profile == "cautious"
@@ -286,7 +310,8 @@ def test_settings(stored):  # noqa: F811
 
             await c.press("st:steam:")
             await c.say(STEAM_ID)
-            assert f"https://steamcommunity.com/profiles/{STEAM_ID}" in c.session.texts()[-1]
+            # the settings message itself turns back into the overview
+            assert f"https://steamcommunity.com/profiles/{STEAM_ID}" in c.session.sent("EditMessageText")[-1].text
             await c.press("st:steam_forget:")
             assert settings.get(c.app.conn, settings.STEAM_ID) is None
 
@@ -316,7 +341,7 @@ def test_set_commands(stored):  # noqa: F811
         async with chat(stored) as c:
             await set_commands(c.bot, c.app)
             call = c.session.sent("SetMyCommands")[-1]
-            assert [cmd.command for cmd in call.commands] == ["settings", "start", "topup", "help", "cancel"]
+            assert [cmd.command for cmd in call.commands] == ["topup", "settings", "start", "help", "cancel"]
             assert call.scope.chat_id == OWNER
 
     run(scenario())

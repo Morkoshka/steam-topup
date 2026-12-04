@@ -65,62 +65,67 @@ def stats_line(tr: Translator, result: Result) -> str:
     return tr("plan.checked", checked=result.stats.checked, fit=len(result.candidates))
 
 
+def count(n: int) -> str:
+    return f"{n:,}".replace(",", " ")
+
+
 def plan_text(tr: Translator, result: Result) -> str:
     """The answer to /topup: totals, then the items with links to buy them, then the other options."""
     req, plan, best = result.request, result.plan, result.choice.best
     if plan is None or best is None:
         return "\n".join([tr("plan.none"), "", f"<i>{escape(stats_line(tr, result))}</i>"])
     wallet = plan.wallet_currency
-    profile = label(tr, "profiles", req.profile)
-    if req.mode is Mode.RECEIVE:
-        title = tr("plan.title_receive", amount=money(req.amount, req.currency), profile=escape(profile))
-    else:
-        title = tr("plan.title_spend", amount=money(req.amount, req.currency), profile=escape(profile))
-    lines = [f"<b>{title}</b>", ""]
-    lines.append(tr("plan.pay", amount=f"<b>{money(plan.cost, plan.pay_currency)}</b>"))
+    title = "plan.title_receive" if req.mode is Mode.RECEIVE else "plan.title_spend"
+    lines = [
+        f"<b>{tr(title, amount=money(req.amount, req.currency))}</b>",
+        tr("plan.profile", profile=escape(label(tr, "profiles", req.profile))),
+        "",
+        tr("plan.pay", amount=f"<b>{money(plan.cost, plan.pay_currency)}</b>"),
+    ]
     deposits = best.deposits(result.payments)
     if len(deposits) > 1 or not result.payments[next(iter(deposits))].method:
         for market, deposit in deposits.items():
             pay = result.payments[market]
             how = tr("plan.calibrated") if pay.calibrated else (pay.method or tr("plan.no_method"))
             lines.append(
-                f"  {escape(label(tr, 'markets', market))}: {money(deposit, plan.pay_currency)} ({escape(how)})"
+                tr(
+                    "plan.deposit",
+                    market=escape(label(tr, "markets", market)),
+                    amount=money(deposit, plan.pay_currency),
+                    how=escape(how),
+                )
             )
-    lines.append(
-        tr(
-            "plan.instant",
-            amount=f"<b>{money(plan.instant_revenue, wallet)}</b>",
-            profit=percent(result.profit(best)),
-        )
-    )
-    lines.append(tr("plan.listing", amount=money(plan.listing_revenue, wallet)))
+    lines += [
+        "",
+        tr("plan.instant", amount=f"<b>{money(plan.instant_revenue, wallet)}</b>", profit=percent(result.profit(best))),
+        tr("plan.listing", amount=money(plan.listing_revenue, wallet)),
+    ]
     if req.mode is Mode.RECEIVE and result.shortfall:
         lines.append(tr("plan.short", amount=money(result.shortfall, wallet)))
-    lines.append(tr("plan.sellable", at=when(plan.sellable_at)))
-    lines += ["", f"<b>{tr('plan.items')}</b>"]
+    lines += ["", tr("plan.sellable", at=when(plan.sellable_at)), "", f"<b>{tr('plan.items')}</b>"]
     for n, p in enumerate(sorted(best.picks, key=lambda p: -p.revenue), start=1):
         c, offer = p.candidate, p.source.offer
         days = pricing.listing_days(p.qty, c.daily_sales)
         listing = money(p.qty * c.listing_unit, wallet)
         if days is not None:
-            listing += f" ({duration(tr, days)})"
-        lines.append(f'{n}. {p.qty} × <a href="{escape(offer.url)}">{escape(c.name)}</a>')
-        lines.append(
-            "    "
-            + tr(
-                "plan.item",
+            listing += f", {duration(tr, days)}"
+        lines += [
+            "",
+            f'{n}. {p.qty} × <a href="{escape(offer.url)}">{escape(c.name)}</a>',
+            tr(
+                "plan.item_price",
                 market=escape(label(tr, "markets", offer.market)),
                 price=money(offer.price, offer.currency),
-                instant=money(p.revenue, wallet),
-                listing=listing,
-                sales=c.daily_sales,
-            )
-        )
+            ),
+            tr("plan.item_instant", amount=money(p.revenue, wallet)),
+            tr("plan.item_listing", amount=listing),
+            tr("plan.item_sales", sales=count(c.daily_sales)),
+        ]
     others = {k: v for k, v in result.choice.options.items() if v is not best}
     if others:
         lines += ["", f"<b>{tr('plan.others')}</b>"]
         for key, sel in others.items():
-            lines.append("  " + _option(tr, result, key, sel))
+            lines += ["", *_option(tr, result, key, sel)]
     if result.warnings:
         lines.append("")
         lines += [f"⚠️ {escape(w)}" for w in result.warnings]
@@ -128,16 +133,14 @@ def plan_text(tr: Translator, result: Result) -> str:
     return "\n".join(lines)
 
 
-def _option(tr: Translator, result: Result, key: str, sel: Selection) -> str:
+def _option(tr: Translator, result: Result, key: str, sel: Selection) -> list[str]:
     name = tr("plan.mixed") if key == "mixed" else tr("plan.only", market=label(tr, "markets", key))
     wallet = result.request.wallet
-    text = tr(
-        "plan.option",
-        name=escape(name),
-        pay=money(sel.total_deposit(result.payments), result.request.pay),
-        instant=money(sel.revenue, wallet),
-        profit=percent(result.profit(sel)),
-    )
+    lines = [
+        escape(name),
+        tr("plan.option_pay", amount=money(sel.total_deposit(result.payments), result.request.pay)),
+        tr("plan.option_instant", amount=money(sel.revenue, wallet), profit=percent(result.profit(sel))),
+    ]
     if result.request.mode is Mode.RECEIVE and sel.revenue < result.goal:
-        text += "; " + tr("plan.option_short", amount=money(result.goal - sel.revenue, wallet))
-    return text
+        lines.append(tr("plan.option_short", amount=money(result.goal - sel.revenue, wallet)))
+    return lines

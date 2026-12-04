@@ -15,6 +15,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from steam_topup import settings
 from steam_topup.bot import keyboards
 from steam_topup.bot.app import set_commands
+from steam_topup.bot.cleanup import reset, trash
 from steam_topup.bot.context import App
 from steam_topup.bot.format import label
 from steam_topup.config import Config
@@ -23,6 +24,7 @@ from steam_topup.steam import profile as steam_profile
 from steam_topup.steam.market import CURRENCY_CODES
 
 COMMANDS = ("settings",)
+ORDER = 20
 
 
 class SettingsForm(StatesGroup):
@@ -84,10 +86,6 @@ def keyboard(app: App) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def _back(tr: Translator) -> InlineKeyboardMarkup:
-    return keyboards.single(tr("common.back"), SetCb(action="back").pack())
-
-
 async def _show(query: CallbackQuery, app: App, body: str | None = None, markup: InlineKeyboardMarkup | None = None):
     """Redraw the settings message in place: the overview, or a choice when `body` is given."""
     if not isinstance(query.message, Message):
@@ -96,8 +94,8 @@ async def _show(query: CallbackQuery, app: App, body: str | None = None, markup:
         await query.message.edit_text(body or text(app), reply_markup=markup or keyboard(app))
 
 
-async def cmd_settings(message: Message, state: FSMContext, app: App) -> None:
-    await state.clear()
+async def cmd_settings(message: Message, state: FSMContext, bot: Bot, app: App) -> None:
+    await reset(bot, message.chat.id, state)
     await message.answer(text(app), reply_markup=keyboard(app))
 
 
@@ -138,12 +136,14 @@ async def on_open(query: CallbackQuery, callback_data: SetCb, state: FSMContext,
         kb = keyboards.currencies(codes, lambda v: SetCb(action=f"set_{action}", value=v).pack(), current)
         body = tr(f"start.ask_{action}")
         await state.set_state(SettingsForm.wallet if action == "wallet" else SettingsForm.pay)
+        await _remember_panel(query, state)
     else:  # steam
         kb = InlineKeyboardBuilder()
         if settings.get(app.conn, settings.STEAM_ID):
             kb.row(keyboards.button(tr("settings.steam_forget"), SetCb(action="steam_forget").pack()))
         body = tr("start.ask_steam")
         await state.set_state(SettingsForm.steam)
+        await _remember_panel(query, state)
     kb.row(keyboards.button(tr("common.back"), SetCb(action="back").pack()))
     await _show(query, app, body, kb.as_markup())
 
@@ -160,46 +160,65 @@ async def on_set(query: CallbackQuery, callback_data: SetCb, state: FSMContext, 
     except settings.SettingsError:
         await query.answer()
         return
-    await state.clear()
+    await reset(bot, query.from_user.id, state)
     await query.answer()
     if key == "general.language":
         await set_commands(bot, app)
     await _show(query, app)
 
 
-async def on_back(query: CallbackQuery, state: FSMContext, app: App) -> None:
-    await state.clear()
+async def on_back(query: CallbackQuery, state: FSMContext, bot: Bot, app: App) -> None:
+    await reset(bot, query.from_user.id, state)
     await query.answer()
     await _show(query, app)
 
 
-async def on_steam_forget(query: CallbackQuery, state: FSMContext, app: App) -> None:
+async def on_steam_forget(query: CallbackQuery, state: FSMContext, bot: Bot, app: App) -> None:
     settings.delete(app.conn, settings.STEAM_ID)
-    await state.clear()
+    await reset(bot, query.from_user.id, state)
     await query.answer()
     await _show(query, app)
 
 
-async def on_currency_text(message: Message, state: FSMContext, app: App, tr: Translator) -> None:
+async def _remember_panel(query: CallbackQuery, state: FSMContext) -> None:
+    """The settings message waits for a typed value: it turns back into the overview after the value comes."""
+    if isinstance(query.message, Message):
+        await state.update_data(panel=query.message.message_id)
+
+
+async def _typed_done(message: Message, state: FSMContext, bot: Bot, app: App) -> None:
+    """A typed value is stored: delete what was typed and the errors, show the overview in the same message."""
+    panel = (await state.get_data()).get("panel")
+    await reset(bot, message.chat.id, state)
+    if panel is not None:
+        with suppress(TelegramAPIError):
+            await bot.edit_message_text(
+                text(app), chat_id=message.chat.id, message_id=panel, reply_markup=keyboard(app)
+            )
+            return
+    await message.answer(text(app), reply_markup=keyboard(app))
+
+
+async def on_currency_text(message: Message, state: FSMContext, bot: Bot, app: App, tr: Translator) -> None:
+    await trash(state, message)
     code = (message.text or "").strip().upper()
     wallet = await state.get_state() == SettingsForm.wallet.state
     if not (code in CURRENCY_CODES if wallet else settings.is_pay_currency(code)):
-        await message.answer(tr("start.bad_currency", currency=escape(code)), reply_markup=_back(tr))
+        await trash(state, await message.answer(tr("start.bad_currency", currency=escape(code))))
         return
     settings.put(app.conn, "general.wallet_currency" if wallet else "general.pay_currency", code, app.config)
-    await state.clear()
-    await message.answer(text(app), reply_markup=keyboard(app))
+    await _typed_done(message, state, bot, app)
 
 
-async def on_steam_text(message: Message, state: FSMContext, app: App, tr: Translator) -> None:
+async def on_steam_text(message: Message, state: FSMContext, bot: Bot, app: App, tr: Translator) -> None:
+    await trash(state, message)
     try:
         id64 = await steam_profile.resolve(app.http, message.text or "")
     except steam_profile.ProfileError as e:
-        await message.answer(tr("start.bad_steam", error=escape(str(e))), reply_markup=_back(tr))
+        await trash(state, await message.answer(tr("start.bad_steam", error=escape(str(e)))))
         return
     settings.put(app.conn, settings.STEAM_ID, id64)
-    await state.clear()
-    await message.answer(text(app), reply_markup=keyboard(app))
+    await _typed_done(message, state, bot, app)
 
 
 def make_router() -> Router:
