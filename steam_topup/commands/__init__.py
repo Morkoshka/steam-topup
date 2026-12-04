@@ -1,1 +1,1 @@
-"""One module per CLI command. Each stage of docs/plan.md fills its own module."""
+"""One module per CLI command. Each development stage fills its own module."""

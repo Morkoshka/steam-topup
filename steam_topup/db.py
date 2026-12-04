@@ -1,8 +1,7 @@
 """SQLite storage. Migrations are numbered by PRAGMA user_version.
 
-The whole schema of docs/plan.md is created in migration 1, so later stages fill tables instead of editing the
-schema at the same time. A schema change is a new migration at the end of MIGRATIONS, never an edit of an old one,
-and is noted in docs/plan.md, "Статус".
+The whole planned schema is created in migration 1, so later stages fill tables instead of editing the schema at
+the same time. A schema change is a new migration at the end of MIGRATIONS, never an edit of an old one.
 
 Conventions: money is INTEGER in minor units with a currency column next to it; times are ISO 8601 TEXT in UTC;
 lists and nested data are JSON TEXT.

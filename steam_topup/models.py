@@ -1,4 +1,4 @@
-"""Shared types. This is a contract between stages: change it only with a note in docs/plan.md, "Статус".
+"""Shared types. This is a contract between stages: change it deliberately.
 
 Money is always an int in minor units (cents, kopecks) together with a currency code ("USD", "RUB", "EUR").
 Items from different markets are matched by Steam's market_hash_name.
