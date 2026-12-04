@@ -126,6 +126,21 @@ def rate(conn: sqlite3.Connection, base: str, quote: str, max_age: timedelta = M
     raise FxError(f"no exchange rate {base}/{quote}: run a refresh of fx rates")
 
 
+async def ensure(
+    conn: sqlite3.Connection, http: httpx.AsyncClient, currencies: set[str], fresh: timedelta = MAX_AGE
+) -> None:
+    """Make sure every currency of `currencies` converts to USD by rates younger than `fresh`, refreshing if not."""
+    try:
+        for c in currencies:
+            rate(conn, c, "USD", fresh)
+        return
+    except FxError:
+        pass
+    await refresh(conn, http)
+    for c in currencies:
+        rate(conn, c, "USD")  # still missing after a refresh: the sources do not know it
+
+
 def convert(conn: sqlite3.Connection, amount: int, src: str, dst: str) -> int:
     """`amount` in hundredths of `src` to hundredths of `dst` at the exchange rate."""
     return round(amount * rate(conn, src, dst))

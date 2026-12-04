@@ -8,6 +8,8 @@
     name, price_min, price_max   filters; at most 50 pages per query, the rest is cut by price
 One row per name: the cheapest offer and `sell_items_count`, the count of offers at any price in the filter. So the
 number of items at the cheapest price is known only when every offer has that price, or by asking `depth()`.
+Rows also carry `steam_price`, the market's idea of the Steam price: `fetch_offers()` keeps it in `steam_hints` to rank
+names that have no Steam order book of their own yet.
 """
 
 import asyncio
@@ -75,6 +77,19 @@ def parse_catalog(payload: Any, currency: str, now: datetime) -> list[Offer]:
     return list(offers.values())
 
 
+def parse_steam_prices(payload: Any) -> dict[str, int]:
+    """`steam_price` of each row: what the market shows as the Steam price, minor units of the catalog currency."""
+    prices: dict[str, int] = {}
+    for row in payload.get("data") or []:
+        try:
+            price = _cents(row.get("steam_price") or 0)
+        except (TypeError, ValueError):
+            continue
+        if price > 0 and row.get("full_name"):
+            prices.setdefault(row["full_name"], price)
+    return prices
+
+
 class Avan:
     id = "avan"
 
@@ -86,6 +101,7 @@ class Avan:
         self.http = http
         self.pages = pages
         self.pause = pause
+        self.steam_hints: dict[str, int] = {}  # filled by fetch_offers(), minor units of `currency`
 
     async def _page(self, page: int, **filters: Any) -> dict[str, Any]:
         params = {
@@ -103,10 +119,13 @@ class Avan:
     async def fetch_offers(self) -> list[Offer]:
         """The first `pages` pages of the profitable sort."""
         offers: dict[str, Offer] = {}
+        self.steam_hints = {}
         for page in range(1, self.pages + 1):
             if page > 1:
                 await asyncio.sleep(self.pause)
             payload = await self._page(page, sort=5)
+            for name, price in parse_steam_prices(payload).items():
+                self.steam_hints.setdefault(name, price)
             for offer in parse_catalog(payload, self.currency, datetime.now(UTC)):
                 if offer.market_hash_name not in offers or offer.price < offers[offer.market_hash_name].price:
                     offers[offer.market_hash_name] = offer

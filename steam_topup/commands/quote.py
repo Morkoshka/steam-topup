@@ -10,9 +10,9 @@ import httpx
 
 from steam_topup import db, fx
 from steam_topup.config import Config
-from steam_topup.markets import enabled
+from steam_topup.markets import enabled, store
 from steam_topup.markets.avan import Avan
-from steam_topup.markets.store import load_offers, replace_offers, upsert_offers
+from steam_topup.markets.store import load_offers, upsert_offers
 from steam_topup.models import Offer, OrderBook
 from steam_topup.steam.client import SteamClient, SteamError
 from steam_topup.steam.fees import seller_receives
@@ -103,7 +103,7 @@ async def _offers(
         try:
             if refresh:
                 print(f"downloading {adapter.id} offers...", file=sys.stderr)
-                replace_offers(conn, adapter.id, await adapter.fetch_offers())
+                await store.refresh(conn, adapter)
             elif isinstance(adapter, Avan):  # one cheap request answers for one name
                 found = await adapter.search(name)
                 if found is not None:
@@ -114,15 +114,8 @@ async def _offers(
 
 
 async def _ensure_fx(conn: sqlite3.Connection, http: httpx.AsyncClient, config: Config, currencies: set[str]) -> bool:
-    fresh = timedelta(minutes=config.intervals.fx)
     try:
-        for c in currencies:
-            fx.rate(conn, c, "USD", fresh)
-        return True
-    except fx.FxError:
-        pass
-    try:
-        await fx.refresh(conn, http)
+        await fx.ensure(conn, http, currencies, timedelta(minutes=config.intervals.fx))
         return True
     except fx.FxError as e:
         print(f"exchange rates: {e}", file=sys.stderr)

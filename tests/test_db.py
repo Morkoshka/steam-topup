@@ -21,6 +21,7 @@ TABLES = {
     "inventory_snapshots",
     "alert_rules",
     "alert_log",
+    "steam_hints",
 }
 
 

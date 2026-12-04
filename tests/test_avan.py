@@ -7,7 +7,7 @@ import pytest
 from conftest import json_fixture
 
 from steam_topup.config import Market
-from steam_topup.markets.avan import Avan, AvanError, parse_catalog
+from steam_topup.markets.avan import Avan, AvanError, parse_catalog, parse_steam_prices
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 
@@ -60,12 +60,23 @@ def test_fetch_offers_pages_and_filters():
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            return await Avan(Market(currency="RUB"), http, pages=5, pause=0).fetch_offers()
+            avan = Avan(Market(currency="RUB"), http, pages=5, pause=0)
+            return await avan.fetch_offers(), avan.steam_hints
 
-    offers = asyncio.run(run())
+    offers, hints = asyncio.run(run())
     assert [p["page"] for p in seen] == ["1", "2"]  # stopped at the last page
     assert all(p["long_distance"] == "false" and p["sort"] == "5" and p["currency"] == "2" for p in seen)
     assert len(offers) == 2 and offers[0].currency == "RUB"
+    # Steam prices of every row, long-distance ones included: a hint does not depend on who sells
+    assert hints == parse_steam_prices(json_fixture("avan_catalog.json")) and len(hints) > len(offers)
+
+
+def test_parse_steam_prices():
+    payload = json_fixture("avan_catalog.json")
+    row = payload["data"][4]
+    prices = parse_steam_prices(payload)
+    assert prices[row["full_name"]] == round(row["steam_price"] * 100)
+    assert parse_steam_prices({"data": [{"full_name": "X", "steam_price": None}, {"steam_price": 1}]}) == {}
 
 
 def test_search_and_depth():

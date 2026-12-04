@@ -199,7 +199,20 @@ CREATE TABLE alert_log (
 CREATE INDEX alert_log_rule_time ON alert_log (rule_id, sent_at);
 """
 
-MIGRATIONS: list[str] = [SCHEMA_V1]
+# Stage 3: Steam prices that a market shows next to its offers (AvanMarket's steam_price). A rough hint, used only to
+# rank names that have no order book of their own in steam_quotes yet
+SCHEMA_V2 = """
+CREATE TABLE steam_hints (
+    market_hash_name TEXT NOT NULL,
+    source           TEXT NOT NULL,      -- market id
+    price            INTEGER NOT NULL,   -- Steam's price as the market shows it
+    currency         TEXT NOT NULL,
+    fetched_at       TEXT NOT NULL,
+    PRIMARY KEY (market_hash_name, source)
+);
+"""
+
+MIGRATIONS: list[str] = [SCHEMA_V1, SCHEMA_V2]
 
 
 def connect(path: Path | str) -> sqlite3.Connection:
