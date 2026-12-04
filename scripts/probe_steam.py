@@ -86,10 +86,20 @@ def pricehistory(name: str) -> None:
     print(f"    последние точки: {prices[-3:]}")
 
 
-def overview(name: str, currency: int) -> tuple[int, float, str]:
+def series_url(kind: str, name: str, currency: int) -> str:
+    if kind == "orderbook":
+        return f"{BASE}/orderbook?q=Load&qp={qp(name)}"
+    if kind == "pricehistory":
+        return f"{BASE}/actions?q=QueryPriceHistory&qp={qp(name)}"
     q = urllib.parse.urlencode({"appid": 730, "currency": currency, "market_hash_name": name})
-    status, body, dt = get(f"{BASE}/priceoverview/?{q}")
-    return status, dt, body.decode("utf-8", "replace")[:160]
+    return f"{BASE}/priceoverview/?{q}"
+
+
+def series_request(kind: str, name: str, currency: int) -> tuple[int, float, str]:
+    status, body, dt = get(series_url(kind, name, currency))
+    text = body.decode("utf-8", "replace")
+    # The orderbook and history answers are large; for them only the size matters here
+    return status, dt, text[:160] if kind == "priceoverview" else f"{len(body)} байт"
 
 
 def main() -> None:
@@ -108,11 +118,11 @@ def main() -> None:
             pricehistory(name)
             time.sleep(3)
 
-    print(f"\nсерия priceoverview: {args.count} запросов, {args.rate}/мин, валюта {args.currency}")
+    print(f"\nсерия {args.series}: {args.count} запросов, {args.rate}/мин, валюта {args.currency}")
     t0 = time.time()
     for i in range(args.count):
         name = ITEMS[i % len(ITEMS)]
-        status, dt, body = overview(name, args.currency)
+        status, dt, body = series_request(args.series, name, args.currency)
         print(f"  #{i + 1:3d} +{time.time() - t0:6.1f} с  {status}  {dt:.2f} с  {name}: {body}")
         if status == 429:
             print(f"  429 после {i + 1} запросов за {time.time() - t0:.0f} с")
