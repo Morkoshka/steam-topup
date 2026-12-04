@@ -94,3 +94,12 @@ fx = 240
 tracker = 240         # re-pricing of bought items
 deals = 90
 daily_summary_hour = 10
+orderbooks = 60       # collect: order books of the best candidates
+histories = 180       # collect: price histories of the candidates that look profitable
+cleanup = 1440        # collect: old order books folded into daily totals
+
+[collect]  # what the periodic collection fetches from Steam
+orderbooks_per_pass = 100     # about 2.5 KB of database each
+histories_per_pass = 30
+orderbook_fresh_minutes = 360 # a name whose stored order book is younger is not fetched again
+keep_quotes_days = 90         # detailed order books, older ones are folded into daily totals

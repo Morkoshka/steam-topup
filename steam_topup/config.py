@@ -133,6 +133,19 @@ class Intervals:
     tracker: int = 240
     deals: int = 90
     daily_summary_hour: int = 10  # local hour of the daily tracking summary
+    orderbooks: int = 60  # collect: order books of the best candidates
+    histories: int = 180  # collect: price histories of the candidates that look profitable
+    cleanup: int = 1440  # collect: old order books folded into daily totals
+
+
+@dataclass(frozen=True)
+class Collect:
+    """What the periodic collection (the collect command, later the scheduler of the bot) fetches from Steam."""
+
+    orderbooks_per_pass: int = 100  # about 2.5 KB of db each
+    histories_per_pass: int = 30
+    orderbook_fresh_minutes: int = 360  # a name whose stored order book is younger is not fetched again
+    keep_quotes_days: int = 90  # detailed order books, older ones are folded into steam_quotes_daily
 
 
 @dataclass(frozen=True)
@@ -144,6 +157,7 @@ class Config:
     markets: dict[str, Market] = field(default_factory=_markets)
     payment_methods: dict[str, PaymentMethod] = field(default_factory=_payment_methods)
     intervals: Intervals = field(default_factory=Intervals)
+    collect: Collect = field(default_factory=Collect)
     secrets: Secrets = field(default_factory=Secrets, compare=False)
 
     @property
@@ -259,6 +273,12 @@ def _validate(config: Config) -> None:
         for key in ("margin", "max_volume_share", "max_item_share", "volatility_penalty"):
             if not 0 <= getattr(p, key) <= 1:
                 raise ConfigError(f"profiles.{name}.{key}: expected a share from 0 to 1")
+    for f in fields(Intervals):
+        if f.name != "daily_summary_hour" and getattr(config.intervals, f.name) < 1:
+            raise ConfigError(f"intervals.{f.name}: expected at least 1 minute")
+    for f in fields(Collect):
+        if getattr(config.collect, f.name) < (1 if f.name == "keep_quotes_days" else 0):
+            raise ConfigError(f"collect.{f.name}: expected a positive number")
     for name, m in config.payment_methods.items():
         if m.market not in config.markets:
             raise ConfigError(f"payment_methods.{name}.market: no market {m.market!r}")

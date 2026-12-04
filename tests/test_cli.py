@@ -27,7 +27,7 @@ def test_module_entry_point():
 
 @pytest.mark.parametrize(
     "argv",
-    [["run"], ["collect"]],
+    [["run"]],
 )
 def test_stubs_say_not_ready(tmp_path, capsys, argv):
     code = main(["--config", str(tmp_path / "none.toml"), "--env", str(tmp_path / "none.env"), *argv])

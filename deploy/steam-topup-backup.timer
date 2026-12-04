@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily steam-topup database backup
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+# Run after boot if the server was off at that time
+Persistent=true
+
+[Install]
+WantedBy=timers.target

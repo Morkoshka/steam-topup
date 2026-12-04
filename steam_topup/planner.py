@@ -382,12 +382,13 @@ def to_plan(sel: Selection, req: Request, pays: dict[str, Payment], trade_protec
     )
 
 
-def _snapshot_minutes(config: Config, market: str) -> int:
+def snapshot_minutes(config: Config, market: str) -> int:
+    """How old a market's stored snapshot may get before it is downloaded again."""
     intervals = {"lisskins": config.intervals.lisskins_full, "avan": config.intervals.avan}
     return intervals.get(market, DEFAULT_SNAPSHOT_MINUTES)
 
 
-def _server_currency(conn: sqlite3.Connection) -> str | None:
+def server_currency(conn: sqlite3.Connection) -> str | None:
     """Currency of the latest stored order book: the one Steam answers this server in."""
     row = conn.execute("SELECT currency FROM steam_quotes ORDER BY fetched_at DESC LIMIT 1").fetchone()
     return row["currency"] if row else None
@@ -436,7 +437,7 @@ async def make_plan(
     now = datetime.now(UTC)
     for m, adapter in adapters.items():
         taken = snapshot_time(conn, m)
-        stale = taken is None or now - taken > timedelta(minutes=_snapshot_minutes(config, m))
+        stale = taken is None or now - taken > timedelta(minutes=snapshot_minutes(config, m))
         if req.refresh_markets or (req.refresh_markets is None and stale):
             progress(f"downloading {m} offers...")
             try:
@@ -455,7 +456,7 @@ async def make_plan(
     currencies |= {p.currency for p in config.payment_methods.values() if p.market in markets}
     await fx.ensure(conn, http, currencies, timedelta(minutes=config.intervals.fx))
     steam_currencies = {req.wallet} | ({req.currency} if req.mode is Mode.RECEIVE else set())
-    server = _server_currency(conn)
+    server = server_currency(conn)
     if server:
         steam_currencies.add(server)
     ttl = timedelta(seconds=config.steam.cache_ttl.get("priceoverview", 0))

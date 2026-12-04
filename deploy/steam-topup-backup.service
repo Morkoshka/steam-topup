@@ -1,0 +1,12 @@
+[Unit]
+Description=steam-topup database backup
+
+[Service]
+Type=oneshot
+User=steam-topup
+WorkingDirectory=/opt/steam-topup
+ExecStart=/opt/steam-topup/.venv/bin/python deploy/backup.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
