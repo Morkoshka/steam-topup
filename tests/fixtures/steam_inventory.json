@@ -1,0 +1,42 @@
+{
+  "assets": [
+    {"appid": 730, "contextid": "2", "assetid": "50000000005", "classid": "100", "instanceid": "0", "amount": "1"},
+    {"appid": 730, "contextid": "2", "assetid": "50000000004", "classid": "100", "instanceid": "0", "amount": "1"},
+    {"appid": 730, "contextid": "2", "assetid": "50000000003", "classid": "200", "instanceid": "302028390", "amount": "1"},
+    {"appid": 730, "contextid": "2", "assetid": "40000000002", "classid": "100", "instanceid": "0", "amount": "1"},
+    {"appid": 730, "contextid": "2", "assetid": "30000000001", "classid": "300", "instanceid": "0", "amount": "1"}
+  ],
+  "descriptions": [
+    {
+      "appid": 730, "classid": "100", "instanceid": "0", "currency": 0, "background_color": "", "icon_url": "x",
+      "descriptions": [{"type": "html", "value": "Container Series #380"}],
+      "tradable": 1, "name": "Revolution Case", "name_color": "D2D2D2", "type": "Base Grade Container",
+      "market_name": "Revolution Case", "market_hash_name": "Revolution Case", "commodity": 1,
+      "market_tradable_restriction": 7, "market_marketable_restriction": 7, "marketable": 1, "tags": [],
+      "sealed": 0, "market_bucket_group_name": "Revolution Case", "market_bucket_group_id": "G1", "sealed_type": 0,
+      "market_name_inside_group": "Normal", "market_bucket_id": "1"
+    },
+    {
+      "appid": 730, "classid": "200", "instanceid": "302028390", "currency": 0, "background_color": "",
+      "icon_url": "x", "descriptions": [], "tradable": 0, "name": "Graffiti | NaCl (Shark White)",
+      "name_color": "D2D2D2", "type": "Base Grade Graffiti", "market_name": "Graffiti | NaCl (Shark White)",
+      "market_hash_name": "Graffiti | NaCl (Shark White)", "commodity": 1, "market_tradable_restriction": 7,
+      "market_marketable_restriction": 7, "marketable": 0, "tags": [], "sealed": 0
+    },
+    {
+      "appid": 730, "classid": "300", "instanceid": "0", "currency": 0, "background_color": "", "icon_url": "x",
+      "descriptions": [], "tradable": 0, "name": "5 Year Veteran Coin", "name_color": "D2D2D2",
+      "type": "Extraordinary Collectible", "market_name": "5 Year Veteran Coin",
+      "market_hash_name": "5 Year Veteran Coin", "commodity": 0, "market_tradable_restriction": 7,
+      "market_marketable_restriction": 7, "marketable": 0, "tags": [], "sealed": 0
+    }
+  ],
+  "asset_properties": [
+    {"appid": 730, "contextid": "2", "assetid": "30000000001", "asset_properties": [
+      {"propertyid": 6, "string_value": "00", "name": "Item Certificate"}
+    ]}
+  ],
+  "total_inventory_count": 5,
+  "success": 1,
+  "rwgrsn": -2
+}

@@ -16,7 +16,7 @@ from test_quote import offline  # noqa: F401
 
 from steam_topup import config as config_module
 from steam_topup import db, settings, topups
-from steam_topup.bot.app import make_bot, make_dispatcher, set_commands
+from steam_topup.bot.app import make_bot, make_dispatcher, set_commands, tasks
 from steam_topup.bot.context import App
 from steam_topup.bot.format import money, split
 from steam_topup.bot.handlers.topup import parse_request
@@ -188,6 +188,52 @@ def test_topup_sends_a_plan_and_bought_marks_it(stored):  # noqa: F811
     run(scenario())
 
 
+def test_active_reprices_and_closes(stored):  # noqa: F811
+    async def scenario():
+        async with chat(stored) as c:
+            await c.say("/active")
+            assert "Активных пополнений нет" in c.session.texts()[-1]
+
+            await c.say("/topup 5 USD")
+            topup_id = conn_topup_id(c.app)
+            await c.press(f"tp:bought:{topup_id}:")
+            assert "/active" in c.session.texts()[-1]
+
+            await c.say("/active")
+            card = c.session.texts()[-1]
+            assert f"#{topup_id} · Получить 5.00 USD" in card and "Идёт защита обмена" in card
+            assert "Ещё не переоценивал" in card
+            assert c.buttons() == [f"ac:refresh:{topup_id}", f"ac:sold:{topup_id}"]
+
+            await c.press(f"ac:refresh:{topup_id}")
+            card = c.session.sent("EditMessageText")[-1].text
+            assert "Лотами: <b>" in card and "Цель: 5.00 USD" in card and "Оценка от" in card
+
+            await c.press(f"ac:sold:{topup_id}")
+            assert "Сколько пришло на кошелёк Steam, в USD?" in c.session.texts()[-1]
+            await c.say("сколько-то")
+            assert "Не понял сумму" in c.session.texts()[-1]
+            await c.say("4,5")
+            assert c.session.texts()[-1] == f"Закрыл пополнение #{topup_id} · Получить 5.00 USD.\nПришло: 4.50 USD"
+            topup = topups.get(c.app.conn, topup_id)
+            assert topup.status is TopupStatus.CLOSED and topup.received == 450
+            assert "Сколько пришло" in "".join(c.session.deleted())  # the question went away
+
+            await c.say("/active")
+            assert "Активных пополнений нет" in c.session.texts()[-1]
+
+    run(scenario())
+
+
+def test_tracking_tasks(stored):  # noqa: F811
+    async def scenario():
+        async with chat(stored) as c:
+            names = [t.name for t in tasks(c.app, c.bot)]
+            assert "tracker" in names and "tracker_summary" in names
+
+    run(scenario())
+
+
 def conn_topup_id(app: App) -> int:
     return app.conn.execute("SELECT MAX(id) FROM topups").fetchone()[0]
 
@@ -351,7 +397,7 @@ def test_set_commands(stored):  # noqa: F811
         async with chat(stored) as c:
             await set_commands(c.bot, c.app)
             call = c.session.sent("SetMyCommands")[-1]
-            assert [cmd.command for cmd in call.commands] == ["topup", "settings", "start", "help", "cancel"]
+            assert [cmd.command for cmd in call.commands] == ["topup", "active", "settings", "start", "help", "cancel"]
             assert call.scope.chat_id == OWNER
 
     run(scenario())

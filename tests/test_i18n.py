@@ -35,7 +35,7 @@ def test_names_for_every_command_profile_market_and_feature():
 
 def test_translator():
     tr = translator("ru")
-    assert tr("topup.bought", at="11.12.2026") == (
+    assert tr("topup.bought", at="11.12.2026").startswith(
         "Отметил покупку.\n\nЗащита обмена кончится около 11.12.2026, тогда предметы можно продавать."
     )
     assert tr("no.such.key") == "no.such.key"
@@ -44,5 +44,5 @@ def test_translator():
 
 def test_handler_modules_are_found():
     names = [m.__name__.rsplit(".", 1)[1] for m in handlers.modules()]
-    assert set(names) == {"help", "settings", "start", "topup"}
+    assert set(names) == {"active", "help", "settings", "start", "topup"}
     assert names[0] == "topup" and names[-1] == "help"  # the menu starts with /topup, the catch-all is last

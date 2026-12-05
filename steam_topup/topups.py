@@ -1,8 +1,9 @@
 """Top-ups in the db: a plan the bot sent is stored as `planned`, the owner's "Bought" moves it on.
 
-Stage 6 (tracker.py) takes `bought` top-ups from here: inventory, Trade Protection, re-pricing.
+tracker.py takes the active ones (bought, protected, sellable) from here and moves them on; /active closes them.
 """
 
+import json
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -30,6 +31,26 @@ class Topup:
     created_at: datetime
     bought_at: datetime | None
     sellable_at: datetime | None
+    received: int | None = None  # what really reached the wallet, wallet currency
+    closed_at: datetime | None = None
+    last_warning: str | None = None
+
+
+ACTIVE = (TopupStatus.BOUGHT, TopupStatus.PROTECTED, TopupStatus.SELLABLE)
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    id: int
+    market: str
+    market_hash_name: str
+    qty: int
+    unit_price: int
+    currency: str
+    url: str
+    asset_ids: tuple[str, ...]  # found in the inventory
+    acquired_at: datetime | None
+    tradable_at: datetime | None
 
 
 def save_plan(conn: sqlite3.Connection, plan: Plan) -> int:
@@ -68,8 +89,10 @@ def _when(value: str | None) -> datetime | None:
 
 def get(conn: sqlite3.Connection, topup_id: int) -> Topup | None:
     row = conn.execute("SELECT * FROM topups WHERE id = ?", (topup_id,)).fetchone()
-    if row is None:
-        return None
+    return None if row is None else _topup(row)
+
+
+def _topup(row: sqlite3.Row) -> Topup:
     return Topup(
         id=row["id"],
         status=TopupStatus(row["status"]),
@@ -85,7 +108,68 @@ def get(conn: sqlite3.Connection, topup_id: int) -> Topup | None:
         created_at=datetime.fromisoformat(row["created_at"]),
         bought_at=_when(row["bought_at"]),
         sellable_at=_when(row["sellable_at"]),
+        received=row["received"],
+        closed_at=_when(row["closed_at"]),
+        last_warning=row["last_warning"],
     )
+
+
+def active(conn: sqlite3.Connection) -> list[Topup]:
+    """Bought and not closed yet, oldest first."""
+    marks = ", ".join("?" * len(ACTIVE))
+    rows = conn.execute(f"SELECT * FROM topups WHERE status IN ({marks}) ORDER BY id", ACTIVE).fetchall()
+    return [_topup(r) for r in rows]
+
+
+def items(conn: sqlite3.Connection, topup_id: int) -> list[Item]:
+    rows = conn.execute("SELECT * FROM topup_items WHERE topup_id = ? ORDER BY id", (topup_id,)).fetchall()
+    return [
+        Item(
+            id=r["id"],
+            market=r["market"],
+            market_hash_name=r["market_hash_name"],
+            qty=r["qty"],
+            unit_price=r["unit_price"],
+            currency=r["currency"],
+            url=r["url"],
+            asset_ids=tuple(json.loads(r["asset_ids"])),
+            acquired_at=_when(r["acquired_at"]),
+            tradable_at=_when(r["tradable_at"]),
+        )
+        for r in rows
+    ]
+
+
+def set_found(
+    conn: sqlite3.Connection, item_id: int, asset_ids: list[str], at: datetime, tradable_at: datetime | None
+) -> None:
+    """Items of a plan line found in the inventory."""
+    with conn:
+        conn.execute(
+            "UPDATE topup_items SET asset_ids = ?, acquired_at = ?, tradable_at = ? WHERE id = ?",
+            (json.dumps(asset_ids), _iso(at), _iso(tradable_at) if tradable_at else None, item_id),
+        )
+
+
+def set_status(conn: sqlite3.Connection, topup_id: int, status: TopupStatus) -> None:
+    with conn:
+        conn.execute("UPDATE topups SET status = ? WHERE id = ?", (status, topup_id))
+
+
+def set_warning(conn: sqlite3.Connection, topup_id: int, warning: str | None) -> None:
+    with conn:
+        conn.execute("UPDATE topups SET last_warning = ? WHERE id = ?", (warning, topup_id))
+
+
+def close(conn: sqlite3.Connection, topup_id: int, received: int | None = None, at: datetime | None = None) -> bool:
+    """An active top-up -> closed, with what reached the wallet if the owner told. False when it is not active."""
+    marks = ", ".join("?" * len(ACTIVE))
+    with conn:
+        cur = conn.execute(
+            f"UPDATE topups SET status = ?, closed_at = ?, received = ? WHERE id = ? AND status IN ({marks})",
+            (TopupStatus.CLOSED, _iso(at or datetime.now(UTC)), received, topup_id, *ACTIVE),
+        )
+    return cur.rowcount == 1
 
 
 def mark_bought(conn: sqlite3.Connection, topup_id: int, protection_days: int, at: datetime | None = None) -> bool:
