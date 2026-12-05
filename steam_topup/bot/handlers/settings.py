@@ -106,11 +106,12 @@ async def cmd_settings(message: Message, state: FSMContext, bot: Bot, app: App) 
     await message.answer(text(app), reply_markup=keyboard(app))
 
 
-async def on_feature(query: CallbackQuery, callback_data: SetCb, app: App) -> None:
+async def on_feature(query: CallbackQuery, callback_data: SetCb, bot: Bot, app: App) -> None:
     if callback_data.value in settings.FEATURES:
         settings.toggle_feature(app.config, app.conn, callback_data.value)
     await query.answer()
     await _show(query, app)
+    await set_commands(bot, app)  # a feature's commands leave the menu while it is off
 
 
 async def on_sale(query: CallbackQuery, app: App) -> None:

@@ -104,3 +104,7 @@ orderbooks_per_pass = 100     # about 2.5 KB of database each
 histories_per_pass = 30
 orderbook_fresh_minutes = 360 # a name whose stored order book is younger is not fetched again
 keep_quotes_days = 90         # detailed order books, older ones are folded into daily totals
+
+[deals]  # alerts about unusually profitable top-ups, /alerts
+cooldown_minutes = 720  # a rule that sent an alert stays quiet this long; new rules take it
+rough_slack = 0.1       # the fresh check on Steam runs when the estimate by stored prices is at most this below the rule

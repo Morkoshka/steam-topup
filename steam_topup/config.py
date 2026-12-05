@@ -153,6 +153,16 @@ class Collect:
 
 
 @dataclass(frozen=True)
+class Deals:
+    """Alerts about unusually profitable top-ups (deals.py, /alerts)."""
+
+    cooldown_minutes: int = 720  # a rule that sent an alert stays quiet this long; new rules take this value
+    # The estimate by stored prices counts the instant sale and only the first unit of each item: the fresh check on
+    # Steam runs when it is at most this share below the rule's profit
+    rough_slack: float = 0.1
+
+
+@dataclass(frozen=True)
 class Config:
     general: General = field(default_factory=General)
     features: Features = field(default_factory=Features)
@@ -162,6 +172,7 @@ class Config:
     payment_methods: dict[str, PaymentMethod] = field(default_factory=_payment_methods)
     intervals: Intervals = field(default_factory=Intervals)
     collect: Collect = field(default_factory=Collect)
+    deals: Deals = field(default_factory=Deals)
     secrets: Secrets = field(default_factory=Secrets, compare=False)
 
     @property
@@ -285,6 +296,10 @@ def _validate(config: Config) -> None:
     for f in fields(Collect):
         if getattr(config.collect, f.name) < (1 if f.name == "keep_quotes_days" else 0):
             raise ConfigError(f"collect.{f.name}: expected a positive number")
+    if config.deals.cooldown_minutes < 0:
+        raise ConfigError("deals.cooldown_minutes: expected a positive number")
+    if not 0 <= config.deals.rough_slack <= 1:
+        raise ConfigError("deals.rough_slack: expected a share from 0 to 1")
     for name, m in config.payment_methods.items():
         if m.market not in config.markets:
             raise ConfigError(f"payment_methods.{name}.market: no market {m.market!r}")

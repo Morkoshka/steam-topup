@@ -9,6 +9,7 @@ from aiogram.types import BotCommand, BotCommandScopeChat
 from steam_topup.bot import handlers
 from steam_topup.bot.access import OwnerOnly
 from steam_topup.bot.context import App
+from steam_topup.config import Config
 from steam_topup.i18n import translator
 from steam_topup.scheduler import Task
 
@@ -25,15 +26,22 @@ def make_dispatcher(app: App) -> Dispatcher:
     return dp
 
 
-def commands() -> list[str]:
-    return [name for module in handlers.modules() for name in getattr(module, "COMMANDS", ())]
+def commands(config: Config | None = None) -> list[str]:
+    """Commands for the menu. With `config`, a module's commands are left out while its `FEATURE` is off."""
+    return [
+        name
+        for module in handlers.modules()
+        if config is None or getattr(config.features, getattr(module, "FEATURE", ""), True)
+        for name in getattr(module, "COMMANDS", ())
+    ]
 
 
 async def set_commands(bot: Bot, app: App) -> None:
-    """The command menu of the owner's chat, in the language from the settings."""
-    tr = translator(app.cfg().general.language)
+    """The command menu of the owner's chat, in the language from the settings, without the features that are off."""
+    cfg = app.cfg()
+    tr = translator(cfg.general.language)
     await bot.set_my_commands(
-        [BotCommand(command=name, description=tr(f"commands.{name}")) for name in commands()],
+        [BotCommand(command=name, description=tr(f"commands.{name}")) for name in commands(cfg)],
         scope=BotCommandScopeChat(chat_id=app.owner_id),
     )
 

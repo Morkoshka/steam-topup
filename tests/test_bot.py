@@ -397,7 +397,15 @@ def test_set_commands(stored):  # noqa: F811
         async with chat(stored) as c:
             await set_commands(c.bot, c.app)
             call = c.session.sent("SetMyCommands")[-1]
-            assert [cmd.command for cmd in call.commands] == ["topup", "active", "settings", "start", "help", "cancel"]
+            assert [cmd.command for cmd in call.commands] == [
+                "topup",
+                "active",
+                "settings",
+                "alerts",
+                "start",
+                "help",
+                "cancel",
+            ]
             assert call.scope.chat_id == OWNER
 
     run(scenario())
