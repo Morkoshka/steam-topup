@@ -1,0 +1,2 @@
+# Optional: PNG charts in the bot (features.charts). Without it the rest works.
+matplotlib==3.11.2

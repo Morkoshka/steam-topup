@@ -209,7 +209,7 @@ def test_active_reprices_and_closes(stored):  # noqa: F811
             card = c.session.texts()[-1]
             assert f"#{topup_id} · Получить 5.00 USD" in card and "Идёт защита обмена" in card
             assert "Ещё не переоценивал" in card
-            assert c.buttons() == [f"ac:refresh:{topup_id}", f"ac:sold:{topup_id}"]
+            assert c.buttons() == [f"ac:refresh:{topup_id}", f"ac:sold:{topup_id}", f"ac:chart:{topup_id}"]
 
             await c.press(f"ac:refresh:{topup_id}")
             card = c.session.sent("EditMessageText")[-1].text

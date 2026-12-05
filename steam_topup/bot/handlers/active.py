@@ -4,6 +4,7 @@ The tracker pass (tracker.py) runs every `[intervals].tracker` minutes, the summ
 `[intervals].daily_summary_hour` UTC, both in the scheduler of `run`.
 """
 
+import asyncio
 import logging
 import re
 from contextlib import suppress
@@ -15,14 +16,14 @@ from aiogram.filters import Command
 from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from steam_topup import topups, tracker
+from steam_topup import charts, topups, tracker
 from steam_topup.bot import keyboards
 from steam_topup.bot.cleanup import reset, sweep, trash
 from steam_topup.bot.context import App
-from steam_topup.bot.format import duration, money, split, when
+from steam_topup.bot.format import duration, label, money, split, when
 from steam_topup.config import Config
 from steam_topup.i18n import Translator, translator
 from steam_topup.models import Mode, Sale
@@ -45,7 +46,7 @@ class ActiveForm(StatesGroup):
 
 
 class ActiveCb(CallbackData, prefix="ac"):
-    action: str  # refresh, sold, skip
+    action: str  # refresh, sold, skip, chart
     id: int
 
 
@@ -114,12 +115,14 @@ def card(tr: Translator, app: App, cfg: Config, topup: topups.Topup) -> str:
     return "\n".join(lines)
 
 
-def card_buttons(tr: Translator, topup_id: int) -> InlineKeyboardMarkup:
+def card_buttons(tr: Translator, topup_id: int, chart: bool = False) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
         keyboards.button(tr("active.refresh_button"), ActiveCb(action="refresh", id=topup_id).pack()),
         keyboards.button(tr("active.sold_button"), ActiveCb(action="sold", id=topup_id).pack()),
     )
+    if chart:
+        kb.row(keyboards.button(tr("charts.button"), ActiveCb(action="chart", id=topup_id).pack()))
     return kb.as_markup()
 
 
@@ -193,7 +196,7 @@ async def cmd_active(message: Message, state: FSMContext, bot: Bot, app: App, cf
         await message.answer(tr("active.none"))
         return
     for topup in active:
-        await message.answer(card(tr, app, cfg, topup), reply_markup=card_buttons(tr, topup.id))
+        await message.answer(card(tr, app, cfg, topup), reply_markup=card_buttons(tr, topup.id, cfg.features.charts))
 
 
 async def on_refresh(query: CallbackQuery, callback_data: ActiveCb, app: App, cfg: Config, tr: Translator) -> None:
@@ -206,10 +209,44 @@ async def on_refresh(query: CallbackQuery, callback_data: ActiveCb, app: App, cf
     topup = topups.get(app.conn, topup.id) or topup
     if isinstance(query.message, Message):
         with suppress(TelegramAPIError):  # "message is not modified" when nothing changed
-            await query.message.edit_text(card(tr, app, cfg, topup), reply_markup=card_buttons(tr, topup.id))
+            markup = card_buttons(tr, topup.id, cfg.features.charts)
+            await query.message.edit_text(card(tr, app, cfg, topup), reply_markup=markup)
     for event in events:
         for part in split(event_text(tr, cfg, event)):
             await query.bot.send_message(query.from_user.id, part)
+
+
+async def on_chart(query: CallbackQuery, callback_data: ActiveCb, app: App, cfg: Config, tr: Translator) -> None:
+    """The top-up's re-pricings as a PNG: drawn in a thread, the data read here first."""
+    if not cfg.features.charts:
+        await query.answer(tr("charts.off"), show_alert=True)
+        return
+    if not charts.available():
+        await query.answer(tr("charts.missing"), show_alert=True)
+        return
+    topup = topups.get(app.conn, callback_data.id)
+    if topup is None:
+        await query.answer(tr("active.gone"), show_alert=True)
+        return
+    sale = Sale(cfg.general.sale)
+    points = charts.load(app.conn, topup.id, sale)
+    if not points:
+        await query.answer(tr("active.not_priced"), show_alert=True)
+        return
+    await query.answer()
+    labels = charts.Labels(
+        title=title(tr, topup),
+        listing=tr("charts.listing"),
+        instant=tr("charts.instant"),
+        goal=tr("charts.goal"),
+        sellable=tr("charts.sellable"),
+        prices=tr("charts.prices", sale=label(tr, "sales", sale)),
+        revenue=tr("charts.revenue", currency=topup.wallet_currency),
+    )
+    png = await asyncio.to_thread(charts.render, points, labels, sale, _goal(app, topup, sale), topup.sellable_at)
+    await query.bot.send_photo(
+        query.from_user.id, BufferedInputFile(png, filename=f"topup_{topup.id}.png"), caption=title(tr, topup)
+    )
 
 
 async def on_sold(query: CallbackQuery, callback_data: ActiveCb, state: FSMContext, app: App, tr: Translator) -> None:
@@ -266,6 +303,7 @@ def make_router() -> Router:
     router.callback_query.register(on_refresh, ActiveCb.filter(F.action == "refresh"))
     router.callback_query.register(on_sold, ActiveCb.filter(F.action == "sold"))
     router.callback_query.register(on_skip, ActiveCb.filter(F.action == "skip"))
+    router.callback_query.register(on_chart, ActiveCb.filter(F.action == "chart"))
     return router
 
 

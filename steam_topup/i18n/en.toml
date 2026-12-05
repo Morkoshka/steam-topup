@@ -166,6 +166,17 @@ markets = "<b>Markets</b>"
 items = "<b>Best items</b> <i>(by the last re-pricing)</i>"
 rated = "• {name}: {profit} on average (top-ups: {count})"
 
+[charts]
+button = "📈 Chart"
+off = "Charts are off. Turn them on: /settings"
+missing = "Charts need matplotlib on the server: pip install -r requirements-charts.txt"
+listing = "Listings"
+instant = "Instant"
+goal = "Goal"
+sellable = "Can be sold"
+prices = "Each item's price ({sale}) against the first re-pricing"
+revenue = "Reaches the wallet, {currency}"
+
 [start]
 welcome = "Hi! I pick CS2 skins to top up a Steam wallet and work out how much will arrive.\n\nA few settings first. Language:"
 skip = "Skip"

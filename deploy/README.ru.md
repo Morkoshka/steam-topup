@@ -61,6 +61,12 @@
    sudo -H -u steam-topup .venv/bin/pip install -r requirements.txt
    ```
 
+   Для графиков в боте (`features.charts`) нужен ещё matplotlib; без него всё остальное работает:
+
+   ```bash
+   sudo -H -u steam-topup .venv/bin/pip install -r requirements-charts.txt
+   ```
+
 4. Настройки. `.env` хранит секреты и доступен только сервису; `config.toml` необязателен, ключи, которых в нём нет,
    берутся по умолчанию. Для бота в `.env` нужны `BOT_TOKEN` (выдаёт [@BotFather](https://t.me/BotFather))
    и `OWNER_ID` — ваш числовой Telegram ID (его показывает, например, [@userinfobot](https://t.me/userinfobot)).

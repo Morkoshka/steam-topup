@@ -62,6 +62,12 @@ address.
    sudo -H -u steam-topup .venv/bin/pip install -r requirements.txt
    ```
 
+   Charts in the bot (`features.charts`) also need matplotlib; without it the rest works:
+
+   ```bash
+   sudo -H -u steam-topup .venv/bin/pip install -r requirements-charts.txt
+   ```
+
 4. The settings. `.env` holds secrets and stays readable only by the service; `config.toml` is optional, keys you
    leave out keep their defaults. The bot needs `BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)) and
    `OWNER_ID`, your numeric Telegram id (shown by [@userinfobot](https://t.me/userinfobot), for example) in `.env`.

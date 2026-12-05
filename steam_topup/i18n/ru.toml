@@ -166,6 +166,17 @@ markets = "<b>Площадки</b>"
 items = "<b>Лучшие предметы</b> <i>(по последней оценке)</i>"
 rated = "• {name} — в среднем {profit} (пополнений: {count})"
 
+[charts]
+button = "📈 График"
+off = "Графики выключены. Включить — /settings"
+missing = "Для графиков на сервере нужен matplotlib: pip install -r requirements-charts.txt"
+listing = "Лотами"
+instant = "Мгновенно"
+goal = "Цель"
+sellable = "Можно продавать"
+prices = "Цена каждого предмета ({sale}) к первой оценке"
+revenue = "Придёт на кошелёк, {currency}"
+
 [start]
 welcome = "Привет! Я подбираю скины CS2 для пополнения кошелька Steam и считаю, сколько придёт.\n\nСначала пара настроек. Язык:"
 skip = "Пропустить"
