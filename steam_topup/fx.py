@@ -86,11 +86,13 @@ async def refresh(conn: sqlite3.Connection, http: httpx.AsyncClient) -> int:
     return len(rates)
 
 
-def _latest(conn: sqlite3.Connection, since: datetime) -> dict[tuple[str, str], float]:
-    """The latest rate of every pair, the preferred source winning over a less preferred one."""
+def _latest(conn: sqlite3.Connection, since: datetime, until: datetime | None = None) -> dict[tuple[str, str], float]:
+    """The latest rate of every pair fetched from `since` to `until`, the preferred source winning over a less
+    preferred one."""
+    until = until or datetime.now(UTC) + timedelta(days=1)
     rows = conn.execute(
-        "SELECT base, quote, rate, source FROM fx_rates WHERE fetched_at >= ? ORDER BY fetched_at",
-        (since.astimezone(UTC).isoformat(timespec="seconds"),),
+        "SELECT base, quote, rate, source FROM fx_rates WHERE fetched_at >= ? AND fetched_at <= ? ORDER BY fetched_at",
+        (since.astimezone(UTC).isoformat(timespec="seconds"), until.astimezone(UTC).isoformat(timespec="seconds")),
     ).fetchall()
     best: dict[tuple[str, str], tuple[int, float]] = {}
     for r in rows:  # oldest first, so a newer row of the same source replaces an older one
@@ -101,11 +103,13 @@ def _latest(conn: sqlite3.Connection, since: datetime) -> dict[tuple[str, str], 
     return {pair: rate for pair, (_, rate) in best.items()}
 
 
-def rate(conn: sqlite3.Connection, base: str, quote: str, max_age: timedelta = MAX_AGE) -> float:
-    """1 `base` = rate `quote`, from stored rates no older than `max_age`."""
+def rate(
+    conn: sqlite3.Connection, base: str, quote: str, max_age: timedelta = MAX_AGE, at: datetime | None = None
+) -> float:
+    """1 `base` = rate `quote`, from stored rates no older than `max_age`: at the moment `at`, now by default."""
     if base == quote:
         return 1.0
-    table = _latest(conn, datetime.now(UTC) - max_age)
+    table = _latest(conn, (at or datetime.now(UTC)) - max_age, at)
 
     def direct(a: str, b: str) -> float | None:
         if a == b:

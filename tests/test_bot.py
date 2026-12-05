@@ -62,6 +62,12 @@ class FakeSession(BaseSession):
             result = {"id": 42, "is_bot": True, "first_name": "Bot", "username": "test_bot"}
         elif name == "SendMessage":
             result = self._message(method.chat_id, method.text, method.reply_markup)
+        elif name in ("SendDocument", "SendPhoto"):
+            result = self._message(method.chat_id, None, method.reply_markup)
+            kind = "document" if name == "SendDocument" else "photo"
+            file = {"file_id": "f", "file_unique_id": "u"}
+            result[kind] = [{**file, "width": 1, "height": 1}] if kind == "photo" else file
+            result["caption"] = method.caption
         elif name == "EditMessageText":
             result = self._message(method.chat_id or OWNER, method.text, method.reply_markup, method.message_id)
         elif name == "EditMessageReplyMarkup":
@@ -401,6 +407,8 @@ def test_set_commands(stored):  # noqa: F811
                 "topup",
                 "active",
                 "settings",
+                "history",
+                "stats",
                 "alerts",
                 "start",
                 "help",

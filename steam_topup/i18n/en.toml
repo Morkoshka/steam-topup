@@ -11,6 +11,8 @@ settings = "Settings"
 start = "Run the setup again"
 help = "Help"
 cancel = "Cancel the current step"
+history = "Top-up history"
+stats = "Statistics"
 
 [profiles]
 cautious = "cautious"
@@ -137,6 +139,33 @@ deleted = "Rule #{n} deleted."
 off = "Deal alerts are off.\n\nTurn them on: /settings"
 hit = "🔔 <b>Profit {profit}</b> by rule #{n} (threshold {threshold})"
 
+[history]
+title = "<b>History</b>: the latest {shown} of {total}"
+none = "No top-up was bought yet.\n\nNew top-up: /topup"
+off = "History and statistics are off.\n\nTurn them on: /settings"
+dates_closed = "Bought {bought}, closed {closed}"
+dates_active = "Bought {bought}, still going"
+spent = "Paid: {amount} · {markets}"
+received = "Arrived: <b>{amount}</b> ({profit})"
+saved = "Saved against a direct top-up: {amount}"
+not_told = "What arrived was not told; the plan said {amount}"
+expected = "Expected by the plan: {amount}"
+items = "<i>{items}</i>"
+csv_button = "📄 Export CSV"
+csv_caption = "All top-ups: {count}"
+
+[stats]
+title = "<b>Statistics</b>"
+none = "No closed top-ups yet, active: {active}.\n\nWhen the items are sold, press \"✅ Sold\" in /active and tell what arrived."
+closed = "Closed: {closed}, with the amount told: {told}, active: {active}"
+spent = "Paid: {spent}, arrived: {received}"
+profit = "Average profit: {profit}"
+saved = "Saved against a direct top-up: {amount}"
+not_told = "No closed top-up has the amount that arrived: nothing to count the profit from."
+markets = "<b>Markets</b>"
+items = "<b>Best items</b> <i>(by the last re-pricing)</i>"
+rated = "• {name}: {profit} on average (top-ups: {count})"
+
 [start]
 welcome = "Hi! I pick CS2 skins to top up a Steam wallet and work out how much will arrive.\n\nA few settings first. Language:"
 skip = "Skip"
@@ -164,7 +193,7 @@ steam_forget = "Forget the profile"
 ask_language = "Bot language:"
 
 [help]
-text = "<b>How it works</b>\n\n1. /topup: say how much to receive on Steam or how much you are ready to spend:\n<code>/topup 220 USD</code>\n<code>/topup spend 15000 RUB</code>\n\n2. I pick a set of skins on markets that sell from their own bots and show what to pay and what arrives.\n\n3. Buy the items by the links and press \"Bought\".\n\n4. After 7 days of Trade Protection the items can be sold on the Steam Community Market.\n\n<b>Commands</b>\n/topup: new top-up\n/active: current top-ups and their status\n/alerts: deal alerts\n/settings: language, currencies, profile, markets, features\n/start: run the setup again\n/cancel: cancel the current step"
+text = "<b>How it works</b>\n\n1. /topup: say how much to receive on Steam or how much you are ready to spend:\n<code>/topup 220 USD</code>\n<code>/topup spend 15000 RUB</code>\n\n2. I pick a set of skins on markets that sell from their own bots and show what to pay and what arrives.\n\n3. Buy the items by the links and press \"Bought\".\n\n4. After 7 days of Trade Protection the items can be sold on the Steam Community Market.\n\n<b>Commands</b>\n/topup: new top-up\n/active: current top-ups and their status\n/alerts: deal alerts\n/history: top-up history\n/stats: statistics and CSV export\n/settings: language, currencies, profile, markets, features\n/start: run the setup again\n/cancel: cancel the current step"
 cancelled = "Cancelled."
 nothing_to_cancel = "Nothing to cancel."
 unknown = "Not understood.\n\nNew top-up: /topup\nHelp: /help"

@@ -32,6 +32,7 @@ class Topup:
     bought_at: datetime | None
     sellable_at: datetime | None
     received: int | None = None  # what really reached the wallet, wallet currency
+    paid: int | None = None  # what was really paid, pay currency; nothing sets it yet, the cost stands for it
     closed_at: datetime | None = None
     last_warning: str | None = None
 
@@ -109,6 +110,7 @@ def _topup(row: sqlite3.Row) -> Topup:
         bought_at=_when(row["bought_at"]),
         sellable_at=_when(row["sellable_at"]),
         received=row["received"],
+        paid=row["paid"],
         closed_at=_when(row["closed_at"]),
         last_warning=row["last_warning"],
     )
