@@ -15,6 +15,7 @@ from typing import Any, Union, get_args, get_origin, get_type_hints
 
 from dotenv import load_dotenv
 
+from steam_topup.kinds import KINDS
 from steam_topup.models import Sale
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -163,6 +164,17 @@ class Deals:
 
 
 @dataclass(frozen=True)
+class Kinds:
+    """Which kinds of items go into a set (kinds.py): case, capsule, skin, knife, sticker, patch, graffiti, agent,
+    other."""
+
+    excluded: list[str] = field(default_factory=list)  # never offered
+    preferred: list[str] = field(default_factory=list)  # make at least preferred_share of the set
+    # Of the revenue to reach (receive) or of the budget (spend); 1.0: only the preferred kinds
+    preferred_share: float = 0.8
+
+
+@dataclass(frozen=True)
 class Config:
     general: General = field(default_factory=General)
     features: Features = field(default_factory=Features)
@@ -173,6 +185,7 @@ class Config:
     intervals: Intervals = field(default_factory=Intervals)
     collect: Collect = field(default_factory=Collect)
     deals: Deals = field(default_factory=Deals)
+    kinds: Kinds = field(default_factory=Kinds)
     secrets: Secrets = field(default_factory=Secrets, compare=False)
 
     @property
@@ -300,8 +313,20 @@ def _validate(config: Config) -> None:
         raise ConfigError("deals.cooldown_minutes: expected a positive number")
     if not 0 <= config.deals.rough_slack <= 1:
         raise ConfigError("deals.rough_slack: expected a share from 0 to 1")
+    _validate_kinds(config.kinds)
     for name, m in config.payment_methods.items():
         if m.market not in config.markets:
             raise ConfigError(f"payment_methods.{name}.market: no market {m.market!r}")
         if not 0 <= m.fee < 1:
             raise ConfigError(f"payment_methods.{name}.fee: expected a share from 0 to 1")
+
+
+def _validate_kinds(kinds: Kinds) -> None:
+    for key in ("excluded", "preferred"):
+        for k in getattr(kinds, key):
+            if k not in KINDS:
+                raise ConfigError(f"kinds.{key}: no kind {k!r}, one of {', '.join(KINDS)}")
+    if set(kinds.excluded) & set(kinds.preferred):
+        raise ConfigError("kinds: a kind cannot be both excluded and preferred")
+    if not 0 < kinds.preferred_share <= 1:
+        raise ConfigError("kinds.preferred_share: expected a share above 0 and at most 1")

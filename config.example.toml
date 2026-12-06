@@ -108,3 +108,10 @@ keep_quotes_days = 90         # detailed order books, older ones are folded into
 [deals]  # alerts about unusually profitable top-ups, /alerts
 cooldown_minutes = 720  # a rule that sent an alert stays quiet this long; new rules take it
 rough_slack = 0.1       # the fresh check on Steam runs when the estimate by stored prices is at most this below the rule
+
+# Kinds of items in a set: case, capsule (sticker capsules, souvenir packages), skin, knife (knives and gloves),
+# sticker, patch, graffiti, agent, other (music kits, charms, pins). Also switched in /settings.
+[kinds]
+excluded = []           # never offered, e.g. ["sticker"]
+preferred = []          # make at least preferred_share of the set when there are enough, e.g. ["case"]
+preferred_share = 0.8   # of the revenue to reach (of the budget when spending); 1.0: only the preferred kinds

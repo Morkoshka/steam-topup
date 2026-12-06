@@ -23,8 +23,8 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from steam_topup import fx
-from steam_topup.candidates import MIN_RATIO, Context, Estimate, estimate, payments, sources
+from steam_topup import fx, settings
+from steam_topup.candidates import MIN_RATIO, Context, Estimate, arrange, estimate, payments, sources
 from steam_topup.config import Config
 from steam_topup.markets import ADAPTERS
 from steam_topup.markets.base import Market
@@ -114,7 +114,8 @@ class Collector:
     async def rank(self, now: datetime | None = None) -> list[Estimate]:
         """Every usable name, best estimate first, as the plan would rank them for the default settings."""
         now = now or datetime.now(UTC)
-        config, conn = self.config, self.conn
+        conn = self.conn
+        config = settings.effective(self.config, conn)  # kinds switched in /settings since the start
         offers = [o for o, _ in load_offers(conn) if o.market in self.markets]
         if not offers:
             raise NotReady("no market offers stored yet")
@@ -136,7 +137,7 @@ class Collector:
             fx.rate(conn, general.pay_currency, wallet),
             payments(conn, config, general.pay_currency, self.markets),
         )
-        return estimate(conn, ctx, sources(conn, ctx, offers, now), now)
+        return arrange(estimate(conn, ctx, sources(conn, ctx, offers, now), now), config.kinds)
 
     def _skipped(self, name: str, now: datetime) -> bool:
         failed = self._failed.get(name)

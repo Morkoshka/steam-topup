@@ -133,6 +133,8 @@ def plan_text(tr: Translator, result: Result) -> str:
         lines += ["", f"<b>{tr('plan.others')}</b>"]
         for key, sel in others.items():
             lines += ["", *_option(tr, result, key, sel)]
+    if result.preferred_short is not None:
+        lines += ["", tr("plan.preferred_short", share=f"{result.preferred_short * 100:.0f}%")]
     if result.warnings:
         lines.append("")
         lines += [f"⚠️ {escape(w)}" for w in result.warnings]

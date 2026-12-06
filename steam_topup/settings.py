@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from steam_topup.config import LANGUAGES, SALES, Config, Features
+from steam_topup.kinds import KINDS
 from steam_topup.markets import ADAPTERS
 from steam_topup.steam.market import CURRENCY_CODES
 
@@ -23,6 +24,8 @@ SETUP_DONE = "bot.setup_done"  # the /start wizard was finished once
 
 GENERAL_KEYS = ("language", "wallet_currency", "pay_currency", "default_profile", "sale")
 FEATURES = tuple(f.name for f in fields(Features))
+KIND_STATES = ("allowed", "preferred", "excluded")  # the order a kind's button goes through
+PREFERRED_SHARES = (1.0, 0.8, 0.6)  # the order the share button goes through
 
 
 class SettingsError(ValueError):
@@ -82,6 +85,15 @@ def check(config: Config, key: str, value: Any) -> None:
         market, _, field = rest.partition(".")
         if field != "enabled" or market not in config.markets or market not in ADAPTERS or not isinstance(value, bool):
             raise SettingsError(f"unknown setting {key!r}")
+    elif section == "kinds":
+        if rest in ("excluded", "preferred"):
+            if not isinstance(value, list) or any(k not in KINDS for k in value):
+                raise SettingsError(f"{key}: a list of {', '.join(KINDS)}")
+        elif rest == "preferred_share":
+            if isinstance(value, bool) or not isinstance(value, int | float) or not 0 < value <= 1:
+                raise SettingsError(f"{key}: a share above 0 and at most 1")
+        else:
+            raise SettingsError(f"unknown setting {key!r}")
 
 
 def effective(config: Config, conn: sqlite3.Connection) -> Config:
@@ -89,9 +101,10 @@ def effective(config: Config, conn: sqlite3.Connection) -> Config:
     general: dict[str, Any] = {}
     features: dict[str, Any] = {}
     markets = dict(config.markets)
+    kinds: dict[str, Any] = {}
     for key, value in stored(conn).items():
         section = key.partition(".")[0]
-        if section not in ("general", "features", "markets"):
+        if section not in ("general", "features", "markets", "kinds"):
             continue
         try:
             check(config, key, value)
@@ -103,6 +116,8 @@ def effective(config: Config, conn: sqlite3.Connection) -> Config:
             general[name] = value
         elif section == "features":
             features[name] = value
+        elif section == "kinds":
+            kinds[name] = float(value) if name == "preferred_share" else value
         else:
             markets[name] = replace(markets[name], enabled=value)
     return replace(
@@ -110,6 +125,7 @@ def effective(config: Config, conn: sqlite3.Connection) -> Config:
         general=replace(config.general, **general),
         features=replace(config.features, **features),
         markets=markets,
+        kinds=replace(config.kinds, **kinds),
     )
 
 
@@ -145,3 +161,34 @@ def toggle_feature(config: Config, conn: sqlite3.Connection, feature: str) -> bo
     on = not getattr(effective(config, conn).features, feature)
     put(conn, f"features.{feature}", on, config)
     return on
+
+
+def kind_state(config: Config, kind: str) -> str:
+    """allowed, preferred or excluded."""
+    if kind in config.kinds.excluded:
+        return "excluded"
+    return "preferred" if kind in config.kinds.preferred else "allowed"
+
+
+def cycle_kind(config: Config, conn: sqlite3.Connection, kind: str) -> str:
+    """Move a kind to its next state: allowed, preferred, excluded, allowed again. Returns the new state.
+
+    A kind is not excluded when it is the last one left: a set needs something to buy."""
+    now = effective(config, conn)
+    current, state = now.kinds, kind_state(now, kind)
+    new = KIND_STATES[(KIND_STATES.index(state) + 1) % len(KIND_STATES)]
+    if new == "excluded" and set(current.excluded) | {kind} >= set(KINDS):
+        new = "allowed"
+    preferred = [k for k in KINDS if k in current.preferred and k != kind] + ([kind] if new == "preferred" else [])
+    excluded = [k for k in KINDS if k in current.excluded and k != kind] + ([kind] if new == "excluded" else [])
+    put(conn, "kinds.preferred", sorted(preferred, key=KINDS.index), config)
+    put(conn, "kinds.excluded", sorted(excluded, key=KINDS.index), config)
+    return new
+
+
+def cycle_preferred_share(config: Config, conn: sqlite3.Connection) -> float:
+    """Switch the share of the preferred kinds: 100%, 80%, 60%. Returns the new share."""
+    current = effective(config, conn).kinds.preferred_share
+    nxt = next((s for s in PREFERRED_SHARES if s < current - 1e-9), PREFERRED_SHARES[0])
+    put(conn, "kinds.preferred_share", nxt, config)
+    return nxt

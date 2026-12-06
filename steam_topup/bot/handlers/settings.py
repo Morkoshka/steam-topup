@@ -20,6 +20,7 @@ from steam_topup.bot.context import App
 from steam_topup.bot.format import label
 from steam_topup.config import Config
 from steam_topup.i18n import Translator, translator
+from steam_topup.kinds import KINDS
 from steam_topup.steam import profile as steam_profile
 from steam_topup.steam.market import CURRENCY_CODES
 
@@ -35,6 +36,7 @@ class SettingsForm(StatesGroup):
 
 class SetCb(CallbackData, prefix="st"):
     # feature, market: switch `value`; sale: switch how the items are sold;
+    # kinds: open the kinds panel; kind: cycle the kind `value`; kind_share: cycle the preferred share;
     # language, wallet, pay, profile, steam: open the choice;
     # set_language, set_wallet, set_pay, set_profile: store `value`; steam_forget; back
     action: str
@@ -57,8 +59,49 @@ def text(app: App) -> str:
         pay=cfg.general.pay_currency,
         profile=escape(label(tr, "profiles", cfg.general.default_profile)),
         sale=label(tr, "sales", cfg.general.sale),
+        kinds=kinds_summary(tr, cfg),
         steam=steam,
     )
+
+
+def _share(share: float) -> str:
+    return f"{share * 100:.0f}%"
+
+
+def kinds_summary(tr: Translator, cfg: Config) -> str:
+    """ "⭐ Cases (at least 80%) · 🚫 Stickers", "only Cases", "any"."""
+    kinds = cfg.kinds
+
+    def names(group: list[str]) -> str:
+        return ", ".join(escape(label(tr, "kinds", k)) for k in KINDS if k in group)
+
+    if kinds.preferred and kinds.preferred_share >= 1:
+        return tr("settings.kinds_only", kinds=names(kinds.preferred))
+    parts = []
+    if kinds.preferred:
+        parts.append(tr("settings.kinds_preferred", kinds=names(kinds.preferred), share=_share(kinds.preferred_share)))
+    if kinds.excluded:
+        parts.append(tr("settings.kinds_excluded", kinds=names(kinds.excluded)))
+    return " · ".join(parts) or tr("settings.kinds_all")
+
+
+def kinds_keyboard(app: App) -> InlineKeyboardMarkup:
+    cfg, tr = _now(app)
+    marks = {"allowed": "✅", "preferred": "⭐", "excluded": "🚫"}
+    kb = InlineKeyboardBuilder()
+    for k in KINDS:
+        mark = marks[settings.kind_state(cfg, k)]
+        kb.button(text=f"{mark} {label(tr, 'kinds', k)}", callback_data=SetCb(action="kind", value=k).pack())
+    kb.adjust(2)
+    if cfg.kinds.preferred:
+        kb.row(
+            keyboards.button(
+                tr("settings.kinds_share_button", share=_share(cfg.kinds.preferred_share)),
+                SetCb(action="kind_share").pack(),
+            )
+        )
+    kb.row(keyboards.button(tr("common.back"), SetCb(action="back").pack()))
+    return kb.as_markup()
 
 
 def keyboard(app: App) -> InlineKeyboardMarkup:
@@ -81,6 +124,7 @@ def keyboard(app: App) -> InlineKeyboardMarkup:
             tr("settings.sale_button", sale=label(tr, "sales", cfg.general.sale)), SetCb(action="sale").pack()
         )
     )
+    kb.row(keyboards.button(tr("settings.kinds_button"), SetCb(action="kinds").pack()))
     kb.row(
         keyboards.button(tr("settings.language_button"), SetCb(action="language").pack()),
         keyboards.button(tr("settings.profile_button"), SetCb(action="profile").pack()),
@@ -129,6 +173,17 @@ async def on_market(query: CallbackQuery, callback_data: SetCb, app: App, tr: Tr
         return
     await query.answer()
     await _show(query, app)
+
+
+async def on_kinds(query: CallbackQuery, callback_data: SetCb, app: App) -> None:
+    """The kinds panel; a kind's button cycles it, the share button cycles the preferred share."""
+    if callback_data.action == "kind" and callback_data.value in KINDS:
+        settings.cycle_kind(app.config, app.conn, callback_data.value)
+    elif callback_data.action == "kind_share":
+        settings.cycle_preferred_share(app.config, app.conn)
+    await query.answer()
+    _, tr = _now(app)
+    await _show(query, app, tr("settings.kinds_text"), kinds_keyboard(app))
 
 
 async def on_open(query: CallbackQuery, callback_data: SetCb, state: FSMContext, app: App) -> None:
@@ -242,6 +297,7 @@ def make_router() -> Router:
     router.callback_query.register(on_feature, SetCb.filter(F.action == "feature"))
     router.callback_query.register(on_market, SetCb.filter(F.action == "market"))
     router.callback_query.register(on_sale, SetCb.filter(F.action == "sale"))
+    router.callback_query.register(on_kinds, SetCb.filter(F.action.in_({"kinds", "kind", "kind_share"})))
     router.callback_query.register(
         on_open, SetCb.filter(F.action.in_({"language", "profile", "wallet", "pay", "steam"}))
     )

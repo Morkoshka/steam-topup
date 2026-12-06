@@ -360,6 +360,24 @@ def test_settings(stored):  # noqa: F811
             assert c.app.cfg().general.sale == "instant"
             assert "Продаю в Steam: в заказы, мгновенно" in c.session.sent("EditMessageText")[-1].text
 
+            assert "Типы предметов: любые" in c.session.sent("EditMessageText")[-1].text
+            await c.press("st:kinds:")
+            assert "Кнопка типа меняет его по кругу" in c.session.sent("EditMessageText")[-1].text
+            assert "st:kind_share:" not in c.buttons()
+            await c.press("st:kind:case")  # allowed -> preferred
+            await c.press("st:kind:sticker")
+            await c.press("st:kind:sticker")  # -> excluded
+            kinds = c.app.cfg().kinds
+            assert kinds.preferred == ["case"] and kinds.excluded == ["sticker"] and kinds.preferred_share == 0.8
+            edited = c.session.sent("EditMessageText")[-1]
+            names = [b.text for row in edited.reply_markup.inline_keyboard for b in row]
+            assert "⭐ Кейсы" in names and "🚫 Стикеры" in names and "✅ Скины" in names
+            assert "Доля ⭐ в наборе: 80%" in names
+            await c.press("st:kind_share:")
+            assert c.app.cfg().kinds.preferred_share == 0.6
+            await c.press("st:back:")
+            assert "Типы предметов: ⭐ Кейсы (от 60%) · 🚫 Стикеры" in c.session.sent("EditMessageText")[-1].text
+
             await c.press("st:wallet:")
             await c.say("xyz")
             assert "Не знаю валюту XYZ" in c.session.texts()[-1]

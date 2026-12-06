@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 from steam_topup import fx, settings
-from steam_topup.candidates import Context, estimate, payments, sources
+from steam_topup.candidates import Context, arrange, estimate, payments, sources
 from steam_topup.config import Config
 from steam_topup.markets.store import load_offers
 from steam_topup.models import Mode, Sale
@@ -188,6 +188,8 @@ def rough_profit(conn: sqlite3.Connection, config: Config, rule: Rule, now: date
     ctx = Context(config, profile, wallet, pay, steam_rates, pay_to_wallet, pays, max_unit_cost)
     offers = [o for o, _ in load_offers(conn) if o.market in markets]
     ranked = estimate(conn, ctx, sources(conn, ctx, offers, now), now)
+    if config.kinds.preferred and config.kinds.preferred_share >= 1:
+        ranked = arrange(ranked, config.kinds)  # only the preferred kinds, still best first
     spent = revenue = 0.0  # pay currency, wallet currency
     for e in ranked:
         if e.ratio is None or e.ratio <= 1:

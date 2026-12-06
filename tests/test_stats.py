@@ -104,7 +104,9 @@ def test_history_and_stats_in_the_bot(stored):  # noqa: F811
             text = c.session.texts()[-1]
             assert f"<b>#{topup_id} · Получить 5.00 USD</b> · сбалансированный" in text
             assert "ещё идёт" in text and "Ожидается по плану:" in text and "Lis-skins" in text
-            assert c.buttons() == ["hs:csv"]
+            assert c.buttons() == ["hs:csv", "hs:clear"]
+            await c.press("hs:clear")
+            assert "Закрытых пополнений нет" in c.session.texts()[-1]
 
             await c.press(f"ac:sold:{topup_id}")
             await c.say("4,5")
@@ -120,6 +122,19 @@ def test_history_and_stats_in_the_bot(stored):  # noqa: F811
             await c.press("hs:csv")
             (doc,) = c.session.sent("SendDocument")
             assert doc.caption == "Все пополнения: 1" and doc.document.filename.endswith(".csv")
+
+            await c.press("hs:clear")
+            assert "Удалить из истории закрытые пополнения (1)?" in c.session.texts()[-1]
+            assert c.buttons() == ["hs:clear_yes", "hs:clear_no"]
+            await c.press("hs:clear_no")
+            await c.say("/history")
+            assert f"#{topup_id}" in c.session.texts()[-1]
+            await c.press("hs:clear")
+            await c.press("hs:clear_yes")
+            assert "История очищена: удалено пополнений — 1." in c.session.sent("EditMessageText")[-1].text
+            assert c.app.conn.execute("SELECT COUNT(*) FROM topup_items").fetchone()[0] == 0
+            await c.say("/history")
+            assert "Пока нет ни одного купленного пополнения" in c.session.texts()[-1]
 
             await c.say("/settings")
             await c.press("st:feature:history")

@@ -174,6 +174,18 @@ def close(conn: sqlite3.Connection, topup_id: int, received: int | None = None, 
     return cur.rowcount == 1
 
 
+def count_closed(conn: sqlite3.Connection) -> int:
+    return conn.execute("SELECT COUNT(*) FROM topups WHERE status = ?", (TopupStatus.CLOSED,)).fetchone()[0]
+
+
+def clear_closed(conn: sqlite3.Connection) -> int:
+    """Delete the closed top-ups with their items and snapshots: /history and /stats start over. Active and planned
+    ones stay. Returns how many were deleted."""
+    with conn:
+        cur = conn.execute("DELETE FROM topups WHERE status = ?", (TopupStatus.CLOSED,))
+    return cur.rowcount
+
+
 def mark_bought(conn: sqlite3.Connection, topup_id: int, protection_days: int, at: datetime | None = None) -> bool:
     """planned -> bought; Trade Protection counts from now. False when the top-up is not planned (already marked)."""
     at = at or datetime.now(UTC)

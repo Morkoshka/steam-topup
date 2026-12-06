@@ -7,9 +7,9 @@ from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
-from aiogram.types import BufferedInputFile, CallbackQuery, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup, Message
 
-from steam_topup import stats
+from steam_topup import stats, topups
 from steam_topup.bot import keyboards
 from steam_topup.bot.cleanup import reset
 from steam_topup.bot.context import App
@@ -27,7 +27,7 @@ SHOWN = 10  # top-ups in /history; the CSV has all of them
 
 
 class HistoryCb(CallbackData, prefix="hs"):
-    action: str  # csv
+    action: str  # csv; clear: ask to clear; clear_yes, clear_no
 
 
 def _day(at: datetime | None) -> str:
@@ -95,14 +95,19 @@ def stats_text(tr: Translator, s: stats.Summary) -> str:
     return "\n".join(lines)
 
 
-def csv_button(tr: Translator):
-    return keyboards.single(tr("history.csv_button"), HistoryCb(action="csv").pack())
+def buttons(tr: Translator) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [keyboards.button(tr("history.csv_button"), HistoryCb(action="csv").pack())],
+            [keyboards.button(tr("history.clear_button"), HistoryCb(action="clear").pack())],
+        ]
+    )
 
 
 async def _answer(message: Message, text: str, tr: Translator) -> None:
     parts = split(text)
     for n, part in enumerate(parts, start=1):
-        await message.answer(part, reply_markup=csv_button(tr) if n == len(parts) else None)
+        await message.answer(part, reply_markup=buttons(tr) if n == len(parts) else None)
 
 
 async def cmd_history(message: Message, state: FSMContext, bot: Bot, app: App, cfg: Config, tr: Translator) -> None:
@@ -140,9 +145,39 @@ async def on_csv(query: CallbackQuery, bot: Bot, app: App, cfg: Config, tr: Tran
     )
 
 
+async def on_clear(query: CallbackQuery, callback_data: HistoryCb, app: App, cfg: Config, tr: Translator) -> None:
+    """Clearing the history: a confirmation first, it cannot be undone."""
+    if not cfg.features.history:
+        await query.answer(tr("history.off"), show_alert=True)
+        return
+    await query.answer()
+    if not isinstance(query.message, Message):
+        return
+    if callback_data.action == "clear":
+        count = topups.count_closed(app.conn)
+        if not count:
+            await query.message.answer(tr("history.clear_nothing"))
+            return
+        markup = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    keyboards.button(tr("history.clear_yes"), HistoryCb(action="clear_yes").pack()),
+                    keyboards.button(tr("history.clear_no"), HistoryCb(action="clear_no").pack()),
+                ]
+            ]
+        )
+        await query.message.answer(tr("history.clear_ask", count=count), reply_markup=markup)
+    elif callback_data.action == "clear_yes":
+        count = topups.clear_closed(app.conn)
+        await query.message.edit_text(tr("history.cleared", count=count))
+    else:
+        await query.message.edit_text(tr("help.cancelled"))
+
+
 def make_router() -> Router:
     router = Router(name="history")
     router.message.register(cmd_history, Command("history"))
     router.message.register(cmd_stats, Command("stats"))
     router.callback_query.register(on_csv, HistoryCb.filter(F.action == "csv"))
+    router.callback_query.register(on_clear, HistoryCb.filter(F.action.in_({"clear", "clear_yes", "clear_no"})))
     return router

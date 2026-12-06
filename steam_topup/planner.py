@@ -15,6 +15,10 @@ budget in spend mode). A unit that brings no more than it costs is never taken. 
 cheapest single unit that closes the gap, when that is cheaper than more of the best item, and then drops units that
 are not needed. Last, tiny lines go when the set stays almost as good without them.
 
+Preferred kinds of items (config [kinds]) go first: the greedy fills their share of the goal (of the revenue to
+reach, or of the budget) with them alone, then goes on with every item; dropping unneeded units keeps that share. With
+a 100% share only they are used. Excluded kinds never become candidates.
+
 The set is picked on each market alone and on all of them together. The mixed set is offered only when it is cheaper
 (receive) or brings more (spend) by MIXED_MIN_GAIN, deposit minimums included: a second deposit is extra work.
 """
@@ -35,12 +39,14 @@ from steam_topup.candidates import (
     Context,
     Payment,
     Source,
+    arrange,
     check,
     estimate,
     payments,
+    preferred,
     sources,
 )
-from steam_topup.config import Config, Profile
+from steam_topup.config import Config, Kinds, Profile
 from steam_topup.markets import ADAPTERS
 from steam_topup.markets.avan import Avan, AvanError
 from steam_topup.markets.lisskins import LisSkinsError
@@ -56,6 +62,7 @@ MIXED_MIN_GAIN = 0.01
 MIN_LINE_SHARE = 0.02  # lines smaller than this share of the goal are dropped when it costs little
 TRIM_TOLERANCE = 0.005  # ... at most this much dearer (receive) or poorer (spend)
 DEFAULT_SNAPSHOT_MINUTES = 240
+PREFERRED_TOLERANCE = 0.02  # a share of the preferred kinds this much below the asked one is not reported
 
 
 class PlanError(Exception):
@@ -120,6 +127,16 @@ class Selection:
         """Wallet revenue of the set sold the `sale` way."""
         return self.listing_revenue if sale is Sale.LISTING else self.revenue
 
+    def preferred_share(self, mode: Mode, sale: Sale, kinds: Kinds) -> float:
+        """Share of the preferred kinds in the set: of the revenue (receive) or of the cost (spend)."""
+
+        def size(p: Pick) -> float:
+            return p.income(sale) if mode is Mode.RECEIVE else p.cost
+
+        total = sum(size(p) for p in self.picks)
+        pref = sum(size(p) for p in self.picks if preferred(p.candidate.name, kinds))
+        return pref / total if total > 0 else 0.0
+
     @property
     def markets(self) -> tuple[str, ...]:
         return tuple(sorted({p.market for p in self.picks}))
@@ -154,6 +171,7 @@ class _State:
         self.k = 0
         self.revenue = 0
         self.cost = 0.0
+        self.preferred = False
         vol = min(candidate.volatility or 0.0, 1.0)
         self.factor = max(0.0, 1 - penalty * vol)
 
@@ -204,6 +222,7 @@ def optimize(
     markets: set[str] | None = None,
     value: float = 0.0,
     sale: Sale = Sale.INSTANT,
+    kinds: Kinds | None = None,
 ) -> Selection:
     """The set for `goal`: wallet revenue of the `sale` to reach (receive, margin included) or pay currency to spend
     at most.
@@ -212,11 +231,11 @@ def optimize(
     taken. Then lines smaller than MIN_LINE_SHARE of the goal are dropped one by one, smallest first, as long as the
     set stays within TRIM_TOLERANCE of the untrimmed one: a long list of cents is not worth buying by hand.
     """
-    base = _solve(candidates, mode, goal, profile, markets, value, sale)
+    base = _solve(candidates, mode, goal, profile, markets, value, sale, kinds)
     best, dropped = base, set()
     for name in _small_lines(base, mode, goal, sale):
         rest = [c for c in candidates if c.name not in dropped | {name}]
-        trial = _solve(rest, mode, goal, profile, markets, value, sale)
+        trial = _solve(rest, mode, goal, profile, markets, value, sale, kinds)
         if _close_enough(trial, base, mode, goal, sale):
             best = trial
             dropped.add(name)
@@ -244,17 +263,27 @@ def _solve(
     markets: set[str] | None,
     value: float,
     sale: Sale,
+    kinds: Kinds | None = None,
 ) -> Selection:
     states = []
     for c in candidates:
         allowed = [s for s in c.sources if markets is None or s.offer.market in markets]
         if allowed and c.marginal:
-            states.append(_State(c, allowed, profile.volatility_penalty, value, sale))
+            st = _State(c, allowed, profile.volatility_penalty, value, sale)
+            st.preferred = kinds is not None and preferred(c.name, kinds)
+            states.append(st)
     item_cap = math.inf if profile.max_item_share >= 1 else profile.max_item_share * goal
-    if mode is Mode.RECEIVE:
-        _receive(states, goal, item_cap)
+    fill = _receive if mode is Mode.RECEIVE else _spend
+    pref = [st for st in states if st.preferred]
+    if kinds is None or not kinds.preferred:
+        fill(states, goal, item_cap)
+    elif kinds.preferred_share >= 1:
+        fill(pref, goal, item_cap)
     else:
-        _spend(states, goal, item_cap)
+        part = math.ceil(goal * kinds.preferred_share)
+        fill(pref, part, item_cap)
+        keep = min(part, sum(st.revenue for st in pref)) if mode is Mode.RECEIVE else 0
+        fill(states, goal, item_cap, keep)
     return Selection(tuple(p for st in states for p in st.picks()))
 
 
@@ -262,8 +291,9 @@ def _score(state: _State, revenue: int, cost: float) -> float:
     return revenue / cost * state.factor if cost > 0 else math.inf
 
 
-def _receive(states: list[_State], need: int, item_cap: float) -> None:
-    total = 0
+def _receive(states: list[_State], need: int, item_cap: float, keep: int = 0) -> None:
+    """Units until the revenue reaches `need`, then the unneeded ones dropped; the preferred keep at least `keep`."""
+    total = sum(st.revenue for st in states)
     while total < need:
         options = []
         for st in states:
@@ -286,7 +316,12 @@ def _receive(states: list[_State], need: int, item_cap: float) -> None:
         total += revenue
     # Drop units the goal does not need, the dearest first
     while True:
-        removable = [st for st in states if st.k and total - st.last_unit()[1] >= need]
+        kept = sum(st.revenue for st in states if st.preferred)
+        removable = [
+            st
+            for st in states
+            if st.k and total - st.last_unit()[1] >= need and (not st.preferred or kept - st.last_unit()[1] >= keep)
+        ]
         if not removable:
             return
         st = max(removable, key=lambda s: s.last_unit()[2])
@@ -294,8 +329,9 @@ def _receive(states: list[_State], need: int, item_cap: float) -> None:
         st.remove_last()
 
 
-def _spend(states: list[_State], budget: int, item_cap: float) -> None:
-    spent = 0.0
+def _spend(states: list[_State], budget: int, item_cap: float, keep: int = 0) -> None:
+    """Units while the budget lasts, the best first; `keep` is unused, a spend set drops nothing."""
+    spent = sum(st.cost for st in states)
     while True:
         options = []
         for st in states:
@@ -324,11 +360,12 @@ def choose(
     markets: Sequence[str],
     value: float = 0.0,
     sale: Sale = Sale.INSTANT,
+    kinds: Kinds | None = None,
 ) -> Choice:
     """The best set on each market alone and on all together, and which one to offer."""
-    options = {m: optimize(candidates, mode, goal, profile, {m}, value, sale) for m in markets}
+    options = {m: optimize(candidates, mode, goal, profile, {m}, value, sale, kinds) for m in markets}
     if len(markets) > 1:
-        options["mixed"] = optimize(candidates, mode, goal, profile, set(markets), value, sale)
+        options["mixed"] = optimize(candidates, mode, goal, profile, set(markets), value, sale, kinds)
     options = {k: v for k, v in options.items() if v.picks}
 
     def feasible(sel: Selection) -> bool:
@@ -365,6 +402,8 @@ class Result:
     target_wallet: int | None  # receive: the target itself in the wallet currency
     warnings: list[str] = field(default_factory=list)
     pay_to_usd: float | None = None  # exchange rate, to show the cost in dollars too
+    # Preferred kinds asked for but short in the set: their share in it, else None
+    preferred_short: float | None = None
 
     def profit(self, sel: Selection, sale: Sale | None = None) -> float | None:
         """Wallet revenue per unit spent, both in the wallet currency at the exchange rate, minus one: 0.3 is +30%.
@@ -425,18 +464,25 @@ def server_currency(conn: sqlite3.Connection) -> str | None:
     return row["currency"] if row else None
 
 
-def _enough(mode: Mode, goal: int, profile: Profile, sale: Sale) -> Callable[[list[Candidate]], bool]:
+def _enough(
+    mode: Mode, goal: int, profile: Profile, sale: Sale, kinds: Kinds | None = None
+) -> Callable[[list[Candidate]], bool]:
+    """Whether the found items could cover the goal ENOUGH times over, and the preferred kinds their share of it."""
     cap = profile.max_item_share * goal
     min_found = max(MIN_FOUND, math.ceil(2 / profile.max_item_share))
+    share = kinds.preferred_share if kinds is not None and kinds.preferred else 0.0
+
+    def capacity(found: list[Candidate]) -> float:
+        if mode is Mode.RECEIVE:
+            return sum(min(sum(units(c, sale)), cap) for c in found)
+        return sum(min(len(units(c, sale)) * c.sources[0].unit_cost, cap) for c in found)
 
     def enough(found: list[Candidate]) -> bool:
-        if len(found) < min_found:
+        if len(found) < min_found or capacity(found) < ENOUGH * goal:
             return False
-        if mode is Mode.RECEIVE:
-            capacity = sum(min(sum(units(c, sale)), cap) for c in found)
-        else:
-            capacity = sum(min(len(units(c, sale)) * c.sources[0].unit_cost, cap) for c in found)
-        return capacity >= ENOUGH * goal
+        if share and kinds is not None:
+            return capacity([c for c in found if preferred(c.name, kinds)]) >= ENOUGH * share * goal
+        return True
 
     return enough
 
@@ -511,7 +557,7 @@ async def make_plan(
 
     ctx = Context(config, profile, req.wallet, req.pay, steam_rates, pay_to_wallet, pays, max_unit_cost)
     grouped = sources(conn, ctx, offers)
-    ranked = estimate(conn, ctx, grouped)
+    ranked = arrange(estimate(conn, ctx, grouped), config.kinds)
     progress(f"{len(grouped)} items on sale fit the filters, checking the best of them on Steam...")
     avan = adapters.get("avan")
     found, stats = await check(
@@ -520,14 +566,19 @@ async def make_plan(
         ranked,
         steam,
         limit=req.check_limit,
-        enough=_enough(req.mode, goal, profile, req.sale),
+        enough=_enough(req.mode, goal, profile, req.sale, config.kinds),
         depth=avan.depth if isinstance(avan, Avan) else None,
         progress=progress,
     )
-    choice = choose(found, req.mode, goal, profile, pays, markets, pay_to_wallet * MIN_RATIO, req.sale)
+    kinds = config.kinds if config.kinds.preferred else None
+    choice = choose(found, req.mode, goal, profile, pays, markets, pay_to_wallet * MIN_RATIO, req.sale, kinds)
     plan = to_plan(choice.best, req, pays, config.steam.trade_protection_days) if choice.best else None
     pay_to_usd = fx.rate(conn, req.pay, "USD")
     result = Result(req, plan, choice, found, stats, pays, pay_to_wallet, goal, target_wallet, warnings, pay_to_usd)
+    if kinds is not None and kinds.preferred_share < 1 and choice.best is not None:
+        share = choice.best.preferred_share(req.mode, req.sale, kinds)
+        if share < kinds.preferred_share - PREFERRED_TOLERANCE:
+            result.preferred_short = share
     if req.mode is Mode.SPEND and choice.best is not None:
         revenue = choice.best.income(req.sale)
         if convert(revenue, req.wallet, "USD", steam_rates) > config.steam.wallet_limit_usd * 100:

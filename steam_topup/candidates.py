@@ -1,7 +1,8 @@
 """Candidates for a top-up: which items to check on Steam, and the fresh check itself.
 
 1. Filters: offers from the market's own bots, not locked on the market, within the market's price range, not
-   blacklisted, not known to be unsellable on Steam, and not dearer than one item may be in the set.
+   blacklisted, not of an excluded kind (kinds.py), not known to be unsellable on Steam, and not dearer than one item
+   may be in the set.
 2. Estimate without requests: the latest stored order book of the name (steam_quotes, up to ESTIMATE_DAYS old), else
    the Steam price a market shows next to its offer (steam_hints, AvanMarket), taken as a listing and lowered by
    HINT_BUY_SHARE to guess the best buy order. Names with neither go last, the deepest stock first: a cold start.
@@ -21,7 +22,8 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 from steam_topup import fx, pricing
-from steam_topup.config import Config, Profile
+from steam_topup.config import Config, Kinds, Profile
+from steam_topup.kinds import kind
 from steam_topup.markets.store import load_hints
 from steam_topup.models import Offer, OrderBook
 from steam_topup.steam.client import Priority, RateLimited, SteamError
@@ -149,7 +151,9 @@ def _usable(offer: Offer, config: Config, now: datetime) -> bool:
         return False
     if market.max_price and offer.price > market.max_price:
         return False
-    return offer.market_hash_name not in market.blacklist
+    if offer.market_hash_name in market.blacklist:
+        return False
+    return not config.kinds.excluded or kind(offer.market_hash_name) not in config.kinds.excluded
 
 
 def sources(
@@ -211,6 +215,24 @@ def estimate(
     known.sort(key=lambda e: e.ratio or 0.0, reverse=True)
     unknown.sort(key=lambda e: sum(s.unit_cost * s.stock for s in e.sources), reverse=True)
     return known + unknown
+
+
+def preferred(name: str, kinds: Kinds) -> bool:
+    return kind(name) in kinds.preferred
+
+
+def arrange(ranked: Sequence[Estimate], kinds: Kinds) -> list[Estimate]:
+    """The order of the fresh check with preferred kinds: only them when the share is 100%, else one preferred name,
+    one other, and so on, each line in its own order: a long list of other names must not crowd them out."""
+    if not kinds.preferred:
+        return list(ranked)
+    pref = [e for e in ranked if preferred(e.name, kinds)]
+    if kinds.preferred_share >= 1:
+        return pref
+    rest = [e for e in ranked if not preferred(e.name, kinds)]
+    mixed = [e for pair in zip(pref, rest, strict=False) for e in pair]
+    n = min(len(pref), len(rest))
+    return mixed + pref[n:] + rest[n:]
 
 
 @dataclass
