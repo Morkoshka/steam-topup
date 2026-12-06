@@ -15,7 +15,7 @@ _PREFIXES = (
     ("Patch | ", "patch"),
 )
 _WEAR = re.compile(r"\((Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle-Scarred)\)$")
-_CASE = re.compile(r" Case( \d+)?$")
+_CASE = re.compile(r" Case( \d+)?$|^Sealed .* Terminal$")  # terminals are containers too
 # Sticker and autograph capsules, souvenir and collection packages, patch packs, graffiti boxes, old sticker sets
 # named after a major ("Katowice 2019 Legends (Holo-Foil)")
 _CAPSULE = re.compile(r"Capsule|Package|Patch Pack|Box( \d+)?$|Legends|Challengers|Contenders")

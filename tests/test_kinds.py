@@ -18,6 +18,7 @@ CASE, SKIN = "Gamma Case", "AK-47 | Redline (Field-Tested)"
     [
         ("Dreams & Nightmares Case", "case"),
         ("CS:GO Weapon Case 2", "case"),
+        ("Sealed Dead Hand Terminal", "case"),
         ("Copenhagen 2024 Legends Sticker Capsule", "capsule"),
         ("Austin 2025 Mirage Souvenir Package", "capsule"),
         ("Katowice 2019 Legends (Holo-Foil)", "capsule"),
