@@ -2,6 +2,7 @@
 name = "steam-topup"
 version = "0.1.0"
 description = "Telegram bot that tops up a Steam wallet with CS2 skins bought on bot-owned markets"
+readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 # Pinned dependencies are in requirements.txt, the server installs them from there
